@@ -26,10 +26,37 @@
     </ul>
   </details>
 </div>
-{% set incidents = ind.par_routage.get("incident", 0) %}
+{# Indicateurs (décision du 30/11) : les terminés détaillés par cas, incidents à part ;
+   chaque ligne filtre la liste des documents. #}
+{% set pc = ind.par_categorie %}
+{% macro filtrer(code, texte) -%}
+  <a class="text-[13px] text-encre no-underline hover:underline" href="/lots/{{ vue.lot.id }}?filtre={{ code }}"
+     hx-get="/lots/{{ vue.lot.id }}/documents?filtre={{ code }}" hx-include="#recherche-lot" hx-target="#liste-documents" hx-swap="outerHTML">{{ texte }}</a>
+{%- endmacro %}
 <div id="kpis-lot" class="grid gap-4 grid-cols-[repeat(auto-fit,minmax(220px,1fr))] mb-6" {% if oob %}hx-swap-oob="true"{% endif %}>
   {{ kpi(ind.documents, "Documents", "dans le lot" ~ (" · " ~ ind.en_cours ~ " en cours" if ind.en_cours else ""), "principal") }}
-  {{ kpi(ind.passes_seuls, "Terminés", "sans intervention : notice prête ou arrêt sur notice existante", "ok") }}
-  {{ kpi(ind.en_attente, "À reprendre", ("dont " ~ incidents ~ " incident(s)") if incidents else "à trancher par un catalogueur", "attente") }}
-  {{ kpi(ind.repris, "Repris", "par un catalogueur", "repris") }}
+  <div class="kpi">
+    <div class="flex items-center justify-between gap-2"><span class="kpi-libelle">{{ filtrer("termines", "Terminés") }}</span>
+      <span aria-hidden="true" class="w-10 h-10 rounded-xl bg-auto-clair flex items-center justify-center"><span class="w-3 h-3 rounded-full bg-auto"></span></span></div>
+    <span class="kpi-valeur">{{ ind.termines }}</span>
+    <ul class="flex flex-col gap-0.5">
+      {% for code, c, libelle in [("creees", "creee", "notice créée"), ("converties", "convertie", "notice convertie"),
+                                   ("existantes", "existante", "notice déjà existante"), ("hors_outil", "hors_outil", "traité hors outil")] %}
+      {% if pc.get(c, 0) or c != "hors_outil" %}<li class="flex items-baseline gap-2"><span class="font-mono font-semibold w-8 text-right">{{ pc.get(c, 0) }}</span>{{ filtrer(code, libelle) }}</li>{% endif %}
+      {% endfor %}
+    </ul>
+    {% if ind.repris %}<span class="text-xs text-sourdine">dont {{ ind.repris }} repris par un catalogueur</span>{% endif %}
+  </div>
+  <div class="kpi">
+    <div class="flex items-center justify-between gap-2"><span class="kpi-libelle">{{ filtrer("a_reprendre", "À reprendre") }}</span>
+      <span aria-hidden="true" class="w-10 h-10 rounded-xl bg-decision-clair flex items-center justify-center"><span class="w-3 h-3 rounded-full bg-decision"></span></span></div>
+    <span class="kpi-valeur">{{ pc.get("a_reprendre", 0) }}</span>
+    <span class="text-[13px] text-sourdine">à trancher par un catalogueur</span>
+  </div>
+  <div class="kpi">
+    <div class="flex items-center justify-between gap-2"><span class="kpi-libelle">{{ filtrer("incidents", "Incidents") }}</span>
+      <span aria-hidden="true" class="w-10 h-10 rounded-xl bg-sortie-clair flex items-center justify-center"><span class="w-3 h-3 rounded-full bg-sortie"></span></span></div>
+    <span class="kpi-valeur">{{ pc.get("incident", 0) }}</span>
+    <span class="text-[13px] text-sourdine">panne d'un service : relancer</span>
+  </div>
 </div>

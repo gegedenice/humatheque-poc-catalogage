@@ -114,14 +114,50 @@ def lots(request: Request, etat: str = "", declencheur: str = "", type_document:
 
 # ---------------------------------------------------------------- lot (mode 2)
 @routeur.get("/lots/{lot_id}")
-def lot(request: Request, lot_id: str, filtre: str = "tous"):
-    return _rendre(request, "lot.html", vue=_app(request).vue_lot(lot_id, filtre))
+def lot(request: Request, lot_id: str, filtre: str = "tous", q: str = ""):
+    return _rendre(request, "lot.html", vue=_app(request).vue_lot(lot_id, filtre, q))
 
 
 @routeur.get("/lots/{lot_id}/fragment")
-def lot_fragment(request: Request, lot_id: str, filtre: str = "tous"):
-    """File d'exceptions + journal, indicateurs et bandeau en hx-swap-oob."""
-    return _rendre(request, "_lot_fragment.html", vue=_app(request).vue_lot(lot_id, filtre), oob=True)
+def lot_fragment(request: Request, lot_id: str, filtre: str = "tous", q: str = ""):
+    """Liste des documents + journal, indicateurs et bandeau en hx-swap-oob (rafraîchissement)."""
+    return _rendre(request, "_lot_fragment.html", vue=_app(request).vue_lot(lot_id, filtre, q), oob=True)
+
+
+@routeur.get("/lots/{lot_id}/documents")
+def lot_documents(request: Request, lot_id: str, filtre: str = "tous", q: str = ""):
+    """Liste des documents seule (filtres et recherche), sans toucher au champ de recherche ;
+    l'adresse de la page suit le filtre et la recherche (HX-Push-Url)."""
+    from urllib.parse import urlencode
+
+    r = _rendre(request, "_lot_documents.html", vue=_app(request).vue_lot(lot_id, filtre, q))
+    params = {k: v for k, v in {"filtre": filtre if filtre != "tous" else "", "q": q.strip()}.items() if v}
+    r.headers["HX-Push-Url"] = f"/lots/{lot_id}" + (f"?{urlencode(params)}" if params else "")
+    return r
+
+
+@routeur.post("/lots/archiver-termines")
+def lots_archiver_termines(request: Request):
+    _app(request).archiver_lots_termines()
+    return _rediriger("/lots")
+
+
+@routeur.post("/lots/{lot_id}/archive")
+def lot_archive(request: Request, lot_id: str, archive: Annotated[str, Form()] = "1"):
+    _app(request).archiver_lot(lot_id, archive == "1")
+    return _rediriger(f"/lots/{lot_id}")
+
+
+@routeur.post("/lots/{lot_id}/supprimer")
+def lot_supprimer(request: Request, lot_id: str):
+    _app(request).supprimer_lot(lot_id)
+    return _rediriger("/lots?etat=archives")
+
+
+@routeur.post("/lots/{lot_id}/nom")
+def lot_nom(request: Request, lot_id: str, nom: Annotated[str, Form()] = ""):
+    _app(request).renommer_lot(lot_id, nom)
+    return _rediriger(f"/lots/{lot_id}")
 
 
 @routeur.get("/lots/{lot_id}/rapport.csv")
@@ -273,8 +309,14 @@ def _auteur(auteur: str) -> str:
 
 # ---------------------------------------------------------------- historique, fichiers
 @routeur.get("/historique")
-def historique(request: Request):
-    return _rendre(request, "historique.html", vue=_app(request).historique())
+def historique(request: Request, purges: int | None = None):
+    return _rendre(request, "historique.html", vue=_app(request).historique(), purges=purges)
+
+
+@routeur.post("/historique/purger")
+def historique_purger(request: Request, vides: Annotated[str, Form()] = "", jours: Annotated[str, Form()] = ""):
+    n = _app(request).purger_historique(vides == "1", int(jours) if jours.strip().isdigit() else None)
+    return _rediriger(f"/historique?purges={n}")
 
 
 @routeur.get("/fichiers/{chemin:path}")
@@ -332,6 +374,7 @@ def evenements_s3(request: Request, jeton: str = ""):
 def administration(request: Request):
     a = _app(request)
     return _rendre(request, "admin.html", reglages=a.reglages_admin(), reglables=a.reglables(),
+                   inference=a.inference_services(),
                    fournisseurs=a.accueil().fournisseurs, vlm=a.fournisseurs_vlm(), etat=request.app.state.planificateur.etat(),
                    s3=a.depot is not None, base=str(request.base_url).rstrip("/"),
                    mot_de_passe=bool(a.reglages.mot_de_passe.get_secret_value()))
@@ -394,6 +437,12 @@ def modeles(request: Request, fournisseur: str):
     if not noms:
         return HTMLResponse('<option disabled>(aucun autre modèle obtenu de l\'API)</option>')
     return HTMLResponse("".join(f'<option value="{escape(m)}">{escape(m)}</option>' for m in noms))
+
+
+@routeur.get("/idref/{ppn}")
+def idref_notice(request: Request, ppn: str):
+    """Résumé de la notice IdRef d'un PPN proposé (chargé à l'affichage, aide au choix)."""
+    return gabarits.TemplateResponse(request, "_idref_notice.html", {"n": _app(request).notice_idref(ppn)})
 
 
 @routeur.get("/admin/endpoint-hf")

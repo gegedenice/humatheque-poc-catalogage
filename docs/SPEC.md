@@ -643,6 +643,11 @@ défaut sur la version générée.
     clé configurée ou non, jamais affichée, modèle de `.env`, choix d'un
     autre modèle dans la liste renvoyée par l'API du fournisseur ; décision du
     11/11), déclencheurs (§3.1), état du planificateur.
+    **Inférence des services IdRef et Dewey** (décision du 30/11) : modèle
+    d'embeddings d'idref-linker et méthode de dewey-classifier demandés
+    (`config/services.yaml`, puis paramètres avancés) et réellement utilisés
+    d'après la réponse du dernier appel (`similarity` pour IdRef, `method` et
+    `model` pour Dewey), avec la date et le document.
   - **`/admin/prompts` Prompts** (décision du 11/11) : prompt des thèses et des
     mémoires dans l'éditeur, enregistrement vérifié (schéma JSON lisible),
     archivé et journalisé ; à côté, « Du prompt à la notice » : champ du
@@ -691,11 +696,34 @@ défaut sur la version générée.
   désactivé (état actuel).
 - **`/historique`** (ING-F-006, ING-T-004) : balayages et traitements, avec date,
   déclencheur, nombre de documents, issues, lien vers chaque lot.
+  **Purge** (décision du 30/11) : un balayage automatique qui ne trouve aucun
+  nouveau dossier n'est plus enregistré (l'heure du dernier balayage reste
+  visible dans l'administration) ; la page propose de supprimer les balayages
+  sans nouveau dossier et/ou les entrées de plus de N jours (30 par défaut).
+  Les lots et leurs dossiers ne sont pas touchés.
+- **Archivage des lots** (décision du 30/11) : « Archiver » (lot terminé)
+  retire le lot des listes et des chiffres de l'accueil sans rien effacer ;
+  filtre « Archivés » sur la page Lots, « Désarchiver » sur le lot ; archivage
+  groupé des lots terminés sans rien à reprendre. « Supprimer définitivement »
+  n'est possible que pour un lot archivé (confirmation) : dossiers, versions
+  de notice et images téléversées sont effacés ; les dossiers S3 du lot
+  redeviennent « nouveaux » au balayage suivant.
+- **Libellé d'un lot** (décision du 30/11) : le nom saisi par un catalogueur
+  (« Renommer » sur la page du lot ; vide : retour au calcul), sinon le chemin
+  S3 commun à ses dossiers (`MM/CRALMI_MRM/CRALMI`), sinon ses premiers
+  documents, et pour un chargement manuel « Chargement manuel · premier
+  fichier (+ n) ». L'identifiant technique (`L2026…`) reste affiché en petit.
+  Le libellé remplace l'identifiant partout (accueil, lots, historique,
+  dossier).
 - **`/lots/{id}` Lot** (mode 2) :
-  - les indicateurs de la maquette : documents, passés seuls, en attente,
-    repris ;
-  - les filtres À reprendre / Incidents ;
-  - la file d'exceptions (document, étape, motif, bouton Reprendre) ;
+  - indicateurs (décision du 30/11) : documents ; **terminés**, détaillés en
+    notice créée, notice convertie, notice déjà existante (arrêt Alma / Sudoc
+    ou confirmée) et traité hors outil, avec le nombre de repris ;
+    **à reprendre** ; **incidents**. Chaque ligne filtre la liste ;
+  - une seule liste de documents (à reprendre, puis incidents, puis
+    terminés), avec les filtres Tous / À reprendre / Incidents / Terminés et
+    le détail des terminés, et une **recherche** (titre, chemin, auteur, PPN)
+    qui se combine au filtre ; l'adresse de la page suit filtre et recherche ;
   - le journal ;
   - l'export : CSV du rapport, et toutes les notices produites en ISO 2709 ou
     en UNIMARC/XML (collection) ;
@@ -726,7 +754,11 @@ défaut sur la version générée.
     établissement lu et règle ; conversion : PPN source et notice cible ;
     notice produite : profil, alertes, **points à valider** ; incident :
     service, appel, erreur, « Relancer depuis cette étape ») ; puis **les
-    actions de reprise** (il n'y a plus d'onglet « Reprise ») : faux positif,
+    actions de reprise** (il n'y a plus d'onglet « Reprise »). **Aide au choix
+    IdRef** (décision du 30/11) : sous chaque PPN proposé, la notice IdRef
+    résumée (forme 200, dates 103, note biographique 340), lue dans l'export
+    UNIMARC/XML d'IdRef (`IDREF_NOTICE_URL`) au moment de l'affichage, mise en
+    cache 30 jours ; affichage seul, rien n'est inscrit dans le dossier : faux positif,
     notice déjà présente, choix de provenance, choix IdRef groupés avec un
     seul bouton de validation, classe Dewey, « traité hors outil » ;
   - **onglets** : **Notice** (seulement s'il y a une notice ; ouvert par

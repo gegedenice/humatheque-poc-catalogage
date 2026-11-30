@@ -69,7 +69,10 @@ def test_lot_mode2_indicateurs_et_file(app, image):
     # 2e document : notice trouvée dans Alma → sortie ; on remonte les routes après coup
     vue = app.vue_lot(lot.id)
     assert vue.indicateurs.documents == 3 and vue.indicateurs.passes_seuls == 3
-    assert not vue.en_cours and vue.file == []
+    # Terminés détaillés (30/11) : les trois notices créées, listées sous « Terminés »
+    assert not vue.en_cours and vue.indicateurs.termines == 3 and vue.indicateurs.par_categorie == {"creee": 3}
+    assert app.vue_lot(lot.id, "a_reprendre").file == [] and len(app.vue_lot(lot.id, "creees").file) == 3
+    assert {l.categorie for l in vue.file} == {"creee"}
     assert vue.journal[0].texte.startswith("lot ouvert : 3 document(s)")
     assert vue.journal[-1].texte.startswith("lot clos : 3 terminé(s)")
     assert {e["etape"]: e["faits"] for e in vue.etapes}["generation"] == 3
@@ -81,7 +84,9 @@ def test_notice_alma_certaine_hors_file(app, image):
     simuler(alma=sim.alma("academic_record_found", ppn="229969437"))
     lot = app.creer_lot(EntreeLot(documents=[[image]]))
     vue = app.vue_lot(lot.id)
-    assert vue.file == [] and vue.indicateurs.par_routage == {"terminé": 1} and vue.indicateurs.en_attente == 0
+    assert vue.indicateurs.par_routage == {"terminé": 1} and vue.indicateurs.en_attente == 0
+    assert vue.indicateurs.par_categorie == {"existante": 1} and app.vue_lot(lot.id, "a_reprendre").file == []
+    assert [l.categorie for l in app.vue_lot(lot.id, "existantes").file] == ["existante"]
     (ligne,) = app.store.lignes_du_lot(lot.id)
     d = app.vue_dossier(ligne.id).dossier
     assert (d.decision.situation, d.etape_arret) == ("Alma › status = academic_record_found", "alma")
@@ -109,12 +114,13 @@ def test_file_d_exceptions_filtres_et_reprise(app, image):
     assert d.dossier.routage == "terminé" and d.dossier.notice_texte
 
     # Traité hors outil : sort de la file d'attente sans relance
-    autre = vue.file[0].dossier_id
+    autre = app.vue_lot(lot.id, "a_reprendre").file[0].dossier_id
     with pytest.raises(ActionImpossible):
         app.traiter_hors_outil(autre, " ", auteur="cat")
     app.traiter_hors_outil(autre, "exemplarisé dans WinIBW", auteur="cat")
     vue = app.vue_lot(lot.id)
-    assert vue.indicateurs.en_attente == 0 and vue.file[0].traite
+    assert vue.indicateurs.en_attente == 0 and vue.indicateurs.par_categorie == {"creee": 1, "hors_outil": 1}
+    assert app.vue_lot(lot.id, "hors_outil").file[0].traite and vue.indicateurs.termines == 2
 
 
 @respx.mock

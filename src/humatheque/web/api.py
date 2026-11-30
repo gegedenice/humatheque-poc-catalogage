@@ -37,14 +37,40 @@ def creer_lot(request: Request, entree: EntreeLot) -> Lot:
     return _app(request).creer_lot(entree)
 
 
+class Archivage(BaseModel):
+    archive: bool = True
+
+
+@routeur.post("/lots/{lot_id}/archive", response_model=Lot)
+def archiver_lot(request: Request, lot_id: str, r: Archivage) -> Lot:
+    """Archiver (ou désarchiver) un lot terminé ; il disparaît des listes, rien n'est effacé."""
+    return _app(request).archiver_lot(lot_id, r.archive)
+
+
+@routeur.delete("/lots/{lot_id}")
+def supprimer_lot(request: Request, lot_id: str) -> dict:
+    """Suppression définitive d'un lot archivé (dossiers, notices, images téléversées)."""
+    return {"dossiers_supprimes": _app(request).supprimer_lot(lot_id)}
+
+
+class Purge(BaseModel):
+    vides: bool = True
+    jours: int | None = None
+
+
+@routeur.post("/historique/purge")
+def purger_historique(request: Request, r: Purge) -> dict:
+    return {"supprimees": _app(request).purger_historique(r.vides, r.jours)}
+
+
 @routeur.get("/lots", response_model=VueLots)
 def lister_lots(request: Request, etat: str = "", declencheur: str = "", type_document: str = "") -> VueLots:
     return _app(request).vue_lots(etat, declencheur, type_document)
 
 
 @routeur.get("/lots/{lot_id}", response_model=VueLot)
-def lot(request: Request, lot_id: str, filtre: str = "tous") -> VueLot:
-    return _app(request).vue_lot(lot_id, filtre)
+def lot(request: Request, lot_id: str, filtre: str = "tous", q: str = "") -> VueLot:
+    return _app(request).vue_lot(lot_id, filtre, q)
 
 
 @routeur.get("/lots/{lot_id}/rapport.csv", response_class=PlainTextResponse)

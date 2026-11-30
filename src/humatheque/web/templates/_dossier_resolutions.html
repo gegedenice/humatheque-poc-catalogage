@@ -40,9 +40,13 @@
       {# Champs rattachés au formulaire commun « choix-idref » (attribut form) : un seul bouton pour tous. #}
       <div class="mt-2 space-y-1.5" role="radiogroup" aria-label="{{ e.objet }}">
         {% for c in e.candidats[:5] %}
+        <div class="flex flex-col gap-0.5">
         <label class="flex items-center gap-2.5 text-sm"><input class="accent-primaire" type="radio" form="choix-idref" name="ppn_{{ i }}" value="{{ c.ppn }}">
           <a class="font-mono" href="{{ c.url or ('https://www.idref.fr/' ~ c.ppn) }}" target="_blank" rel="noopener">{{ c.ppn }}</a>
           {{ c.libelle or "" }} <span class="text-sourdine">({{ c.score }})</span></label>
+        {# Notice IdRef (forme, dates, 340) chargée à l'affichage : aide au choix (30/11) #}
+        <div class="ml-7 text-xs text-sourdine" hx-get="/idref/{{ c.ppn }}" hx-trigger="revealed" hx-swap="innerHTML">notice IdRef…</div>
+        </div>
         {% endfor %}
         <label class="flex items-center gap-2.5 text-sm"><input class="accent-primaire" type="radio" form="choix-idref" name="ppn_{{ i }}" value="sans-lien"> sans lien (repli $a$b)</label>
         <input class="champ champ-sm w-48 font-mono" form="choix-idref" name="saisie_{{ i }}" placeholder="ou saisir un PPN" pattern="[0-9]{8}[0-9Xx]" aria-label="PPN saisi pour {{ e.objet }}">

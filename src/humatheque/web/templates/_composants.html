@@ -47,6 +47,22 @@
   <pre class="code max-h-96">{{ valeur | tojson(indent=2) }}</pre>
 {%- endmacro %}
 
+{# Catégories d'un document traité (décision du 30/11) : libellé et couleur #}
+{% set CATEGORIES = [("creee", "Notice créée", "auto"), ("convertie", "Notice convertie", "conversion"),
+                     ("existante", "Notice existante", "primaire"), ("hors_outil", "Hors outil", "sourdine"),
+                     ("a_reprendre", "À reprendre", "decision"), ("incident", "Incident", "sortie")] %}
+{% macro categories(pc, puces=True) -%}
+  {# Barre et puces de répartition par catégorie (lots, accueil). #}
+  {%- set n = pc.values() | sum -%}
+  {% if n %}
+  <div class="flex h-2 rounded-full overflow-hidden gap-0.5" role="img"
+       aria-label="{% for c, l, _ in CATEGORIES if pc.get(c) %}{{ l }} {{ pc[c] }}{% if not loop.last %}, {% endif %}{% endfor %}">
+    {% for c, l, couleur in CATEGORIES if pc.get(c) %}<span class="bg-{{ couleur }}" style="flex: {{ pc[c] }} 1 0" title="{{ l }} : {{ pc[c] }}"></span>{% endfor %}
+  </div>
+  {% if puces %}<span class="flex flex-wrap gap-1.5">{% for c, l, couleur in CATEGORIES if pc.get(c) %}<span class="puce bg-{{ couleur }}-clair text-{{ couleur }}-fonce">{{ l }} {{ pc[c] }}</span>{% endfor %}</span>{% endif %}
+  {% endif %}
+{%- endmacro %}
+
 {% macro repartition(par_routage, total=None) -%}
   {# Barre de répartition des routages (lot, historique). #}
   {%- set n = total or (par_routage.values() | sum) -%}
