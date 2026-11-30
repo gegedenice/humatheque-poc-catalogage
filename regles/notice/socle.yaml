@@ -205,9 +205,6 @@ zones:
   - code: '3'
     libelle: PPN
     constante: 027253139
-  - code: a
-    libelle: Forme
-    constante: Thèses et écrits académiques
   - code: '2'
     libelle: Vocabulaire
     constante: rameau
