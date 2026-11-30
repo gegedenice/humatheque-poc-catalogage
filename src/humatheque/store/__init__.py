@@ -249,6 +249,28 @@ class Store:
             c.execute("UPDATE ingestions SET resultat = ? WHERE id = ?",
                       (json.dumps(resultat, ensure_ascii=False), ingestion_id))
 
+    @staticmethod
+    def _condition_purge(vides: bool, avant: datetime | None) -> tuple[str, list[Any]]:
+        """Balayages vides (aucun nouveau dossier, pas d'erreur) OU entrées antérieures à `avant`."""
+        conditions, params = [], []
+        if vides:
+            conditions.append("(type = 'balayage' AND COALESCE(json_extract(resultat, '$.nouveaux'), 0) = 0"
+                              " AND json_extract(resultat, '$.erreur') IS NULL)")
+        if avant is not None:
+            conditions.append("le < ?")
+            params.append(avant.isoformat(timespec="seconds"))
+        return (" OR ".join(conditions) or "0"), params
+
+    def compter_purge(self, vides: bool, avant: datetime | None) -> int:
+        condition, params = self._condition_purge(vides, avant)
+        with self._connexion() as c:
+            return int(c.execute(f"SELECT COUNT(*) FROM ingestions WHERE {condition}", params).fetchone()[0])
+
+    def purger_ingestions(self, vides: bool, avant: datetime | None) -> int:
+        condition, params = self._condition_purge(vides, avant)
+        with self._verrou, self._connexion() as c:
+            return c.execute(f"DELETE FROM ingestions WHERE {condition}", params).rowcount
+
     def ingestions(self, limite: int = 100) -> list[Ingestion]:
         with self._connexion() as c:
             rows = c.execute("SELECT * FROM ingestions ORDER BY le DESC, id DESC LIMIT ?", (limite,)).fetchall()

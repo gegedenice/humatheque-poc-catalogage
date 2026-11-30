@@ -4,6 +4,8 @@ import html
 import shutil
 
 import pytest
+
+from humatheque.application import ActionImpossible
 import respx
 from fastapi.testclient import TestClient
 
@@ -409,3 +411,55 @@ def test_lot_filtres_recherche_et_nom(client, app):
     assert "Essai CRALMI" in html.unescape(client.get("/lots").text)
     client.post(f"/lots/{lot_id}/nom", data={"nom": " "})
     assert app.vue_lot(lot_id).libelle.startswith("Chargement manuel")
+
+
+# ---------------------------------------------------------------- historique et archivage (30/11)
+@respx.mock
+def test_archiver_desarchiver_supprimer_lot(client, app):
+    simuler()
+    lot = _televerser(client, n=2).headers["location"]
+    lot_id = lot.rsplit("/", 1)[1]
+    d0 = app.vue_lot(lot_id).file[0]
+    image = app.vue_dossier(d0.dossier_id).dossier.document.images[0]
+    from pathlib import Path
+    assert Path(image).is_file()
+    with pytest.raises(ActionImpossible, match="archiver"):
+        app.supprimer_lot(lot_id)
+    assert "Les archiver" in html.unescape(client.get("/lots").text)
+    client.post(f"{lot}/archive", data={"archive": "1"})
+    assert lot_id not in client.get("/lots").text and lot_id in client.get("/lots?etat=archives").text
+    assert app.synthese_accueil()["lots"] == 0
+    page = html.unescape(client.get(lot).text)
+    assert "Désarchiver" in page and "Supprimer définitivement" in page
+    client.post(f"{lot}/archive", data={"archive": "0"})
+    assert lot_id in client.get("/lots").text
+    assert app.archiver_lots_termines() == 1
+    r = client.post(f"{lot}/supprimer")
+    assert r.status_code == 303 and app.store.lot(lot_id) is None and not Path(image).exists()
+    assert app.store.lignes_du_lot(lot_id) == []
+
+
+def test_purge_historique_et_balayages_vides(client, app):
+    from datetime import UTC, datetime, timedelta
+
+    s = app.store
+    s.noter_ingestion("balayage", "periodique", ["a"], {"documents": 1, "nouveaux": 0})
+    s.noter_ingestion("balayage", "manuel", ["a"], {"documents": 1, "nouveaux": 1})
+    s.noter_ingestion("balayage", "periodique", [], {"erreur": "bucket injoignable"})
+    assert app.historique().balayages_vides == 1
+    assert "1 balayage(s) sans nouveau dossier" in html.unescape(client.get("/historique").text)
+    r = client.post("/historique/purger", data={"vides": "1"})
+    assert r.headers["location"] == "/historique?purges=1" and len(s.ingestions()) == 2
+    assert s.compter_purge(False, datetime.now(UTC) + timedelta(days=1)) == 2
+    with pytest.raises(ActionImpossible):
+        app.purger_historique(False, None)
+
+
+def test_balayage_periodique_vide_non_enregistre(app):
+    from test_ingestion import BucketSimule
+
+    app.depot = BucketSimule({})
+    app.balayer("periodique")
+    assert app.store.ingestions() == []
+    app.balayer("manuel")
+    assert len(app.store.ingestions()) == 1

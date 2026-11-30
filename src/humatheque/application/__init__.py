@@ -408,18 +408,20 @@ class Application(Administration, AdministrationRegles, Studio, Prompts):
     def vue_lots(self, etat: str = "", declencheur: str = "", type_document: str = "",
                  limite: int = 200) -> VueLots:
         """Lots les plus récents, filtrés par état (en_cours / termines), déclencheur et type."""
-        if etat not in ("", "en_cours", "termines"):
+        if etat not in ("", "en_cours", "termines", "archives"):
             raise ActionImpossible(f"état de lot inconnu : {etat}")
-        tous = self.store.lots(limite)
+        tous = self.store.lots(limite, archives=etat == "archives")
         retenus = [l for l in tous
-                   if (not etat or (l.termine_le is None) == (etat == "en_cours"))
+                   if (etat in ("", "archives") or (l.termine_le is None) == (etat == "en_cours"))
                    and (not declencheur or l.declencheur == declencheur)
                    and (not type_document or l.parametres.get("type_document") == type_document)]
         resumes = [self._resume(l) for l in retenus]
         return VueLots(lots=resumes, a_reprendre=sorted((r for r in resumes if not r.en_cours and r.indicateurs.en_attente),
                                            key=lambda r: -r.indicateurs.en_attente),
                        etat=etat, declencheur=declencheur, type_document=type_document,
-                       declencheurs=sorted({l.declencheur for l in tous}), total=len(tous))
+                       declencheurs=sorted({l.declencheur for l in tous}), total=len(tous),
+                       archivables=0 if etat == "archives" else
+                       sum(1 for r in resumes if not r.en_cours and not r.indicateurs.en_attente))
 
     def vue_lot(self, lot_id: str, filtre: str = "tous", q: str = "") -> VueLot:
         """Un lot : indicateurs, et la liste de ses documents filtrée par catégorie
@@ -470,6 +472,47 @@ class Application(Administration, AdministrationRegles, Studio, Prompts):
             self.store.ecrire_notice_idref(ppn, n.model_dump())
         return n
 
+    def archiver_lot(self, lot_id: str, archive: bool = True) -> Lot:
+        """Archiver (masquer des listes, réversible) ou désarchiver un lot (décision du 30/11).
+        Un lot en cours ne s'archive pas."""
+        lot = self.store.lot(lot_id)
+        if lot is None:
+            raise Introuvable(f"lot {lot_id}")
+        if archive and lot.termine_le is None:
+            raise ActionImpossible("un lot en cours ne s'archive pas")
+        self.store.archiver_lot(lot_id, archive)
+        return self.store.lot(lot_id)
+
+    def archiver_lots_termines(self) -> int:
+        """Archive les lots terminés sans document à reprendre ni incident."""
+        n = 0
+        for lot in self.store.lots(10000):
+            r = self._resume(lot)
+            if not r.en_cours and not r.indicateurs.en_attente:
+                self.store.archiver_lot(lot.id, True)
+                n += 1
+        return n
+
+    def supprimer_lot(self, lot_id: str) -> int:
+        """Suppression définitive d'un lot archivé : dossiers, versions de notice et images
+        téléversées. Les dossiers S3 du lot redeviennent « nouveaux » au balayage suivant."""
+        lot = self.store.lot(lot_id)
+        if lot is None:
+            raise Introuvable(f"lot {lot_id}")
+        if lot.archive_le is None:
+            raise ActionImpossible("archiver le lot avant de le supprimer")
+        uploads = (self.reglages.dossier_data / "uploads").resolve()
+        dossiers = self.store.dossiers_du_lot(lot_id)
+        for _, d in dossiers:
+            for image in d.document.images:
+                chemin = Path(image).resolve() if not str(image).startswith(("http", "s3:")) else None
+                if chemin and uploads in chemin.parents and chemin.is_file():
+                    chemin.unlink()
+                    if chemin.parent != uploads and not any(chemin.parent.iterdir()):
+                        chemin.parent.rmdir()
+        self.store.supprimer_lot(lot_id)
+        return len(dossiers)
+
     def renommer_lot(self, lot_id: str, nom: str) -> Lot:
         """Nom du lot saisi par un catalogueur ; vide : retour au libellé calculé."""
         if self.store.lot(lot_id) is None:
@@ -506,7 +549,19 @@ class Application(Administration, AdministrationRegles, Studio, Prompts):
         return j
 
     def historique(self) -> Historique:
-        return Historique(ingestions=self.store.ingestions(), lots=[self._resume(l) for l in self.store.lots(100)])
+        return Historique(ingestions=self.store.ingestions(),
+                          lots=[self._resume(l) for l in self.store.lots(100, archives=None)],
+                          balayages_vides=self.store.compter_purge(True, None))
+
+    def purger_historique(self, vides: bool, jours: int | None) -> int:
+        """Purge de l'historique (décision du 30/11) : balayages sans nouveau dossier, et/ou
+        entrées de plus de `jours` jours. Les lots et leurs dossiers ne sont pas touchés."""
+        if not vides and not jours:
+            raise ActionImpossible("choisir les balayages vides ou une ancienneté")
+        if jours is not None and jours < 1:
+            raise ActionImpossible("ancienneté : au moins 1 jour")
+        avant = datetime.now(UTC) - timedelta(days=jours) if jours else None
+        return self.store.purger_ingestions(vides, avant)
 
     # ============================================================ dossiers
     def _dossier(self, dossier_id: str) -> Dossier:
@@ -838,8 +893,11 @@ class Application(Administration, AdministrationRegles, Studio, Prompts):
                                         etat=dernier.etat if dernier else None,
                                         routage=dernier.routage if dernier else None))
         nouveaux = [l.document.id for l in lignes if l.nouveau]
-        self.store.noter_ingestion("balayage", declencheur, [l.document.id for l in lignes],
-                                   {"documents": len(lignes), "nouveaux": len(nouveaux)})
+        # Un balayage automatique sans nouveau dossier n'est plus enregistré (30/11) : l'heure
+        # du dernier balayage reste visible dans l'administration (planificateur).
+        if nouveaux or declencheur == "manuel":
+            self.store.noter_ingestion("balayage", declencheur, [l.document.id for l in lignes],
+                                       {"documents": len(lignes), "nouveaux": len(nouveaux)})
         return VueBucket(configure=True, bucket=self.depot.bucket, prefixe=self.depot.prefixe, dossiers=lignes)
 
     def lancer_selection(self, identifiants: list[str], fournisseur: str | None = None,

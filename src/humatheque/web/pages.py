@@ -136,6 +136,24 @@ def lot_documents(request: Request, lot_id: str, filtre: str = "tous", q: str = 
     return r
 
 
+@routeur.post("/lots/archiver-termines")
+def lots_archiver_termines(request: Request):
+    _app(request).archiver_lots_termines()
+    return _rediriger("/lots")
+
+
+@routeur.post("/lots/{lot_id}/archive")
+def lot_archive(request: Request, lot_id: str, archive: Annotated[str, Form()] = "1"):
+    _app(request).archiver_lot(lot_id, archive == "1")
+    return _rediriger(f"/lots/{lot_id}")
+
+
+@routeur.post("/lots/{lot_id}/supprimer")
+def lot_supprimer(request: Request, lot_id: str):
+    _app(request).supprimer_lot(lot_id)
+    return _rediriger("/lots?etat=archives")
+
+
 @routeur.post("/lots/{lot_id}/nom")
 def lot_nom(request: Request, lot_id: str, nom: Annotated[str, Form()] = ""):
     _app(request).renommer_lot(lot_id, nom)
@@ -291,8 +309,14 @@ def _auteur(auteur: str) -> str:
 
 # ---------------------------------------------------------------- historique, fichiers
 @routeur.get("/historique")
-def historique(request: Request):
-    return _rendre(request, "historique.html", vue=_app(request).historique())
+def historique(request: Request, purges: int | None = None):
+    return _rendre(request, "historique.html", vue=_app(request).historique(), purges=purges)
+
+
+@routeur.post("/historique/purger")
+def historique_purger(request: Request, vides: Annotated[str, Form()] = "", jours: Annotated[str, Form()] = ""):
+    n = _app(request).purger_historique(vides == "1", int(jours) if jours.strip().isdigit() else None)
+    return _rediriger(f"/historique?purges={n}")
 
 
 @routeur.get("/fichiers/{chemin:path}")

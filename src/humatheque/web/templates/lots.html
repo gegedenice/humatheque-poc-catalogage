@@ -54,7 +54,7 @@
 
   <section class="carte flex flex-col gap-4">
     <nav aria-label="Filtres" class="flex flex-wrap items-center gap-2">
-      {{ lien_filtre("Tous", "etat", "") }}{{ lien_filtre("En cours", "etat", "en_cours") }}{{ lien_filtre("Terminés", "etat", "termines") }}
+      {{ lien_filtre("Tous", "etat", "") }}{{ lien_filtre("En cours", "etat", "en_cours") }}{{ lien_filtre("Terminés", "etat", "termines") }}{{ lien_filtre("Archivés", "etat", "archives") }}
       <span class="w-px h-6 bg-[#c4c6d0] mx-1.5" aria-hidden="true"></span>
       {{ lien_filtre("Thèses et mémoires", "type_document", "") }}{{ lien_filtre("Thèses", "type_document", "these") }}{{ lien_filtre("Mémoires", "type_document", "memoire") }}
       {% if vue.declencheurs | length > 1 %}
@@ -64,6 +64,15 @@
       {% endif %}
     </nav>
 
+    {% if vue.archivables %}
+    <form method="post" action="/lots/archiver-termines" class="flex flex-wrap items-center gap-3 text-[13px] text-sourdine"
+          onsubmit="return confirm('Archiver les {{ vue.archivables }} lot(s) terminé(s) sans rien à reprendre ? Ils restent consultables dans « Archivés ».')">
+      <span>{{ vue.archivables }} lot(s) terminé(s) sans rien à reprendre</span>
+      <button class="btn btn-sm">Les archiver</button>
+    </form>
+    {% elif vue.etat == "archives" and vue.lots %}
+    <p class="text-[13px] text-sourdine">Lots archivés : hors des listes et des chiffres de l'accueil ; ouvrir un lot pour le désarchiver ou le supprimer définitivement.</p>
+    {% endif %}
     {% if vue.lots %}
     <div class="defilant"><table class="tableau min-w-[760px]">
       <thead><tr><th>Lot</th><th>Documents</th><th>VLM</th><th>Déclencheur</th><th class="w-[30%]">Issues</th><th>À reprendre</th><th><span class="sr-only">Action</span></th></tr></thead>
@@ -94,6 +103,7 @@
       </tbody>
     </table></div>
     {% elif vue.total %}{{ vide("Aucun lot pour ces filtres.") }}
+    {% elif vue.etat == "archives" %}{{ vide("Aucun lot archivé.") }}
     {% else %}{{ vide("Aucun lot pour l'instant. Lancez un traitement depuis l'accueil ou balayez le bucket.") }}{% endif %}
   </section>
 </div>

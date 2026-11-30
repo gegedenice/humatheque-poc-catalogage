@@ -186,6 +186,7 @@ class VueLots(BaseModel):
     type_document: str = ""
     declencheurs: list[str] = Field(default_factory=list, description="déclencheurs présents (choix du filtre)")
     total: int = Field(0, description="nombre de lots avant filtrage")
+    archivables: int = Field(0, description="lots terminés sans rien à reprendre (archivage groupé)")
 
 
 class VueApercu(BaseModel):
@@ -209,6 +210,7 @@ class VueApercu(BaseModel):
 class Historique(BaseModel):
     ingestions: list[Ingestion]
     lots: list[ResumeLot]
+    balayages_vides: int = Field(0, description="balayages sans nouveau dossier, purgeables")
 
 
 class ResumeVersion(BaseModel):

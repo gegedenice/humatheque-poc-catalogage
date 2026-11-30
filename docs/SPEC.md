@@ -691,6 +691,18 @@ défaut sur la version générée.
   désactivé (état actuel).
 - **`/historique`** (ING-F-006, ING-T-004) : balayages et traitements, avec date,
   déclencheur, nombre de documents, issues, lien vers chaque lot.
+  **Purge** (décision du 30/11) : un balayage automatique qui ne trouve aucun
+  nouveau dossier n'est plus enregistré (l'heure du dernier balayage reste
+  visible dans l'administration) ; la page propose de supprimer les balayages
+  sans nouveau dossier et/ou les entrées de plus de N jours (30 par défaut).
+  Les lots et leurs dossiers ne sont pas touchés.
+- **Archivage des lots** (décision du 30/11) : « Archiver » (lot terminé)
+  retire le lot des listes et des chiffres de l'accueil sans rien effacer ;
+  filtre « Archivés » sur la page Lots, « Désarchiver » sur le lot ; archivage
+  groupé des lots terminés sans rien à reprendre. « Supprimer définitivement »
+  n'est possible que pour un lot archivé (confirmation) : dossiers, versions
+  de notice et images téléversées sont effacés ; les dossiers S3 du lot
+  redeviennent « nouveaux » au balayage suivant.
 - **Libellé d'un lot** (décision du 30/11) : le nom saisi par un catalogueur
   (« Renommer » sur la page du lot ; vide : retour au calcul), sinon le chemin
   S3 commun à ses dossiers (`MM/CRALMI_MRM/CRALMI`), sinon ses premiers
