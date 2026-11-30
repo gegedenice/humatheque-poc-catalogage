@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_composants.html" import badge, vide, en_cours, repartition %}
+{% from "_composants.html" import badge, vide, en_cours, repartition, categories %}
 {% block titre %}Lots{% endblock %}
 {% block fil %}Accueil{% endblock %}
 {% block entete %}<h1>Lots</h1>{% endblock %}
@@ -44,7 +44,7 @@
           <span class="font-semibold">{{ r.indicateurs.en_attente }} document(s) à reprendre</span>
           <span class="text-xs text-sourdine whitespace-nowrap">{{ r.lot.cree_le | date }}</span></span>
         <span class="text-[13px] break-all">{{ r.libelle }}</span>
-        {{ repartition(r.indicateurs.par_routage) }}
+        {{ categories(r.indicateurs.par_categorie, False) }}
       </a>
       {% endfor %}
     </div>
@@ -88,8 +88,7 @@
             {% if r.en_cours %}
               {{ en_cours("en cours · " ~ ind.en_cours ~ " / " ~ ind.documents ~ " restant(s)") }}
             {% else %}
-              <div class="flex flex-col gap-2">{{ repartition(ind.par_routage) }}
-                <span class="flex flex-wrap gap-1.5">{% for routage, n in ind.par_routage.items() %}<span class="puce bg-{{ classe_routage(routage) }}-clair text-{{ classe_routage(routage) }}-fonce">{{ libelle_routage(routage) }} {{ n }}</span>{% endfor %}</span></div>
+              <div class="flex flex-col gap-2">{{ categories(ind.par_categorie) }}</div>
             {% endif %}
           </td>
           <td class="whitespace-nowrap">

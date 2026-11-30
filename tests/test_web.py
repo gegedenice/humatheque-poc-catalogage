@@ -463,3 +463,18 @@ def test_balayage_periodique_vide_non_enregistre(app):
     assert app.store.ingestions() == []
     app.balayer("manuel")
     assert len(app.store.ingestions()) == 1
+
+
+@respx.mock
+def test_admin_inference_des_services(client, app):
+    """Administration (30/11) : modèle d'embeddings IdRef et méthode / modèle Dewey,
+    demandés (configuration) et utilisés (réponse du dernier appel)."""
+    assert all(s["utilise"] is None for s in app.inference_services())
+    simuler()
+    _televerser(client)
+    idref, dewey = app.inference_services()
+    assert idref["demande"]["modèle d'embeddings"] == "minilm"
+    assert idref["utilise"] == {"similarité": "lexical", "modèle": "aucun"}
+    assert dewey["demande"]["méthode"] == "albert" and dewey["utilise"]["modèle"] == "intfloat/multilingual-e5-large"
+    page = html.unescape(client.get("/admin").text)
+    assert "Inférence des services IdRef et Dewey" in page and "intfloat/multilingual-e5-large" in page

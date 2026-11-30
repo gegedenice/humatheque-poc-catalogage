@@ -374,6 +374,7 @@ def evenements_s3(request: Request, jeton: str = ""):
 def administration(request: Request):
     a = _app(request)
     return _rendre(request, "admin.html", reglages=a.reglages_admin(), reglables=a.reglables(),
+                   inference=a.inference_services(),
                    fournisseurs=a.accueil().fournisseurs, vlm=a.fournisseurs_vlm(), etat=request.app.state.planificateur.etat(),
                    s3=a.depot is not None, base=str(request.base_url).rstrip("/"),
                    mot_de_passe=bool(a.reglages.mot_de_passe.get_secret_value()))

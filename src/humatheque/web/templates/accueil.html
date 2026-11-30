@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_composants.html" import badge, vide, repartition %}
+{% from "_composants.html" import badge, vide, repartition, categories %}
 {% block titre %}Accueil{% endblock %}
 {% block fil %}Accueil{% endblock %}
 {% block entete %}<h1>Catalogage assisté par IA (thèses et mémoires)</h1>{% endblock %}
@@ -55,8 +55,7 @@
       <div class="h-2 rounded-full bg-primaire-clair overflow-hidden"><span class="block h-full w-1/3 bg-primaire animate-pulse"></span></div>
       <span class="text-[13px] text-sourdine">en cours ({{ r.indicateurs.en_cours }})</span>
       {% else %}
-      {{ repartition(r.indicateurs.par_routage) }}
-      <span class="flex flex-wrap gap-1.5">{% for routage, n in r.indicateurs.par_routage.items() %}{{ badge(routage) }}<span class="text-xs text-sourdine -ml-1 mr-1">{{ n }}</span>{% endfor %}</span>
+      {{ categories(r.indicateurs.par_categorie) }}
       {% endif %}
     </a>
     {% endfor %}

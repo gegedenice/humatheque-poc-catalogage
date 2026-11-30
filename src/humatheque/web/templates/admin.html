@@ -60,6 +60,20 @@
       </ul>
     </div>
     <div class="sous-carte">
+      <p class="text-sm font-semibold mb-1">Inférence des services IdRef et Dewey</p>
+      <p class="text-xs text-sourdine mb-3">« Demandé » : <span class="font-mono">config/services.yaml</span> et les paramètres avancés ci-dessous ; « utilisé » : ce que le service a renvoyé lors de son dernier appel.</p>
+      <ul class="flex flex-col gap-2">
+        {% for s in inference %}
+        <li class="bg-white rounded-xl p-3 flex flex-col gap-1.5">
+          <span class="font-semibold text-sm">{{ s.service }}</span>
+          <span class="text-xs"><span class="text-sourdine inline-block w-20">demandé</span>{% for k, v in s.demande.items() %}{{ k }} <span class="font-mono">{{ v }}</span>{% if not loop.last %} · {% endif %}{% endfor %}</span>
+          <span class="text-xs"><span class="text-sourdine inline-block w-20">utilisé</span>{% if s.utilise %}{% for k, v in s.utilise.items() %}{{ k }} <span class="font-mono">{{ v }}</span>{% if not loop.last %} · {% endif %}{% endfor %}
+            <span class="text-sourdine"> · {{ s.le | date("%d/%m %H:%M") }}, {{ s.document }}</span>{% else %}<span class="text-sourdine">pas encore d'appel</span>{% endif %}</span>
+        </li>
+        {% endfor %}
+      </ul>
+    </div>
+    <div class="sous-carte">
       <p class="text-sm font-semibold mb-3">Paramètres avancés <span class="font-normal text-sourdine">· défauts de <span class="font-mono">config/services.yaml</span></span></p>
       {{ champs_reglables(reglables) }}
     </div>

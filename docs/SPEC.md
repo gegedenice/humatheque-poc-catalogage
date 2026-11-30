@@ -643,6 +643,11 @@ défaut sur la version générée.
     clé configurée ou non, jamais affichée, modèle de `.env`, choix d'un
     autre modèle dans la liste renvoyée par l'API du fournisseur ; décision du
     11/11), déclencheurs (§3.1), état du planificateur.
+    **Inférence des services IdRef et Dewey** (décision du 30/11) : modèle
+    d'embeddings d'idref-linker et méthode de dewey-classifier demandés
+    (`config/services.yaml`, puis paramètres avancés) et réellement utilisés
+    d'après la réponse du dernier appel (`similarity` pour IdRef, `method` et
+    `model` pour Dewey), avec la date et le document.
   - **`/admin/prompts` Prompts** (décision du 11/11) : prompt des thèses et des
     mémoires dans l'éditeur, enregistrement vérifié (schéma JSON lisible),
     archivé et journalisé ; à côté, « Du prompt à la notice » : champ du

@@ -144,6 +144,43 @@ class Administration:
                                veille=bool((cfg.get(n) or {}).get("veille")), sans_cle=n == "vlm-local")
                 for n, (u, m, c) in table_fournisseurs(self.reglages).items()]
 
+    def inference_services(self: "Application") -> list[dict[str, Any]]:
+        """Inférence des services IdRef et Dewey (décision du 30/11) : ce qui est demandé
+        (config/services.yaml, puis réglages de l'administration) et ce que le service dit
+        avoir utilisé lors du dernier appel (champs `similarity` d'idref-linker,
+        `method` / `model` de dewey-classifier), avec le dossier et la date."""
+        from humatheque.config import charger_yaml
+
+        cfg, admin = charger_yaml("services"), self.reglages_admin().reglages_services
+
+        def demande(service: str, cle: str) -> Any:
+            return admin.get(service, {}).get(cle, (cfg.get(service) or {}).get("parametres", {}).get(cle))
+
+        vu: dict[str, tuple[dict, Any, str]] = {}
+        for lot in self.store.lots(10, archives=None):
+            for ligne, d in reversed(self.store.dossiers_du_lot(lot.id)):
+                for etape in ("idref_personnes", "dewey"):
+                    e = d.etapes.get(etape)
+                    rep = e.appels[-1].reponse if e and e.appels else None
+                    if etape not in vu and isinstance(rep, dict):
+                        vu[etape] = (rep, e.fin, d.document.id)
+            if len(vu) == 2:
+                break
+        idref, dewey = vu.get("idref_personnes"), vu.get("dewey")
+        sim = (idref[0].get("similarity") or {}) if idref else {}
+        return [
+            {"service": "IdRef (idref-linker, personnes)",
+             "demande": {"modèle d'embeddings": demande("idref_personne", "embedding_model") or "aucun (lexical)"},
+             "utilise": ({"similarité": sim.get("type") or "-", "modèle": sim.get("model") or "aucun"} if idref else None),
+             "le": idref[1] if idref else None, "document": idref[2] if idref else None},
+            {"service": "Dewey (dewey-classifier)",
+             "demande": {"méthode": demande("dewey", "method"), "top_k": demande("dewey", "top_k"),
+                         "seuil": demande("dewey", "threshold")},
+             "utilise": ({"méthode": dewey[0].get("method") or "-", "modèle": dewey[0].get("model") or "-"}
+                         if dewey else None),
+             "le": dewey[1] if dewey else None, "document": dewey[2] if dewey else None},
+        ]
+
     def etat_endpoint_hf(self: "Application", reveiller: bool = False):
         """État de l'endpoint HF dédié (API de gestion) ; `reveiller` : le relance s'il dort."""
         from humatheque.extraction import endpoint_hf
