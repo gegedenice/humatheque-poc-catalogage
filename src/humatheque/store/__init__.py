@@ -59,6 +59,11 @@ CREATE TABLE IF NOT EXISTS reglages_admin (
     maj_le TEXT NOT NULL,
     auteur TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS idref_notices (
+    ppn TEXT PRIMARY KEY,          -- cache des notices IdRef affichées (aide au choix)
+    le TEXT NOT NULL,
+    donnees TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS ingestions (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     le TEXT NOT NULL,
@@ -249,6 +254,17 @@ class Store:
             rows = c.execute("SELECT * FROM ingestions ORDER BY le DESC, id DESC LIMIT ?", (limite,)).fetchall()
         return [Ingestion(id=r["id"], le=r["le"], type=r["type"], declencheur=r["declencheur"], lot_id=r["lot_id"],
                           documents=json.loads(r["documents"]), resultat=json.loads(r["resultat"])) for r in rows]
+
+    # ------------------------------------------------------------ cache IdRef
+    def notice_idref(self, ppn: str) -> tuple[dict[str, Any], datetime] | None:
+        with self._connexion() as c:
+            r = c.execute("SELECT * FROM idref_notices WHERE ppn = ?", (ppn,)).fetchone()
+        return (json.loads(r["donnees"]), datetime.fromisoformat(r["le"])) if r else None
+
+    def ecrire_notice_idref(self, ppn: str, donnees: dict[str, Any]) -> None:
+        with self._verrou, self._connexion() as c:
+            c.execute("INSERT OR REPLACE INTO idref_notices VALUES (?, ?, ?)",
+                      (ppn, _maintenant(), json.dumps(donnees, ensure_ascii=False)))
 
     # ------------------------------------------------------------ versions de notice
     def versions(self, dossier_id: str) -> list[VersionNotice]:

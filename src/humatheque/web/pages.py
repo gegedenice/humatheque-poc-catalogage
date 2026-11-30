@@ -414,6 +414,12 @@ def modeles(request: Request, fournisseur: str):
     return HTMLResponse("".join(f'<option value="{escape(m)}">{escape(m)}</option>' for m in noms))
 
 
+@routeur.get("/idref/{ppn}")
+def idref_notice(request: Request, ppn: str):
+    """Résumé de la notice IdRef d'un PPN proposé (chargé à l'affichage, aide au choix)."""
+    return gabarits.TemplateResponse(request, "_idref_notice.html", {"n": _app(request).notice_idref(ppn)})
+
+
 @routeur.get("/admin/endpoint-hf")
 def endpoint_hf_etat(request: Request, fournisseur: str = ""):
     """État de l'endpoint HF dédié (fragment chargé à l'affichage, sans le réveiller) ;

@@ -737,7 +737,11 @@ défaut sur la version générée.
     établissement lu et règle ; conversion : PPN source et notice cible ;
     notice produite : profil, alertes, **points à valider** ; incident :
     service, appel, erreur, « Relancer depuis cette étape ») ; puis **les
-    actions de reprise** (il n'y a plus d'onglet « Reprise ») : faux positif,
+    actions de reprise** (il n'y a plus d'onglet « Reprise »). **Aide au choix
+    IdRef** (décision du 30/11) : sous chaque PPN proposé, la notice IdRef
+    résumée (forme 200, dates 103, note biographique 340), lue dans l'export
+    UNIMARC/XML d'IdRef (`IDREF_NOTICE_URL`) au moment de l'affichage, mise en
+    cache 30 jours ; affichage seul, rien n'est inscrit dans le dossier : faux positif,
     notice déjà présente, choix de provenance, choix IdRef groupés avec un
     seul bouton de validation, classe Dewey, « traité hors outil » ;
   - **onglets** : **Notice** (seulement s'il y a une notice ; ouvert par

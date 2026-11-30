@@ -15,7 +15,7 @@ import secrets
 import threading
 from collections.abc import Callable
 from concurrent.futures import Executor, Future, ThreadPoolExecutor
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -455,6 +455,20 @@ class Application(Administration, AdministrationRegles, Studio, Prompts):
                       filtre=filtre, file=file, journal=self._journal_lot(lot, dossiers),
                       etapes=self._avancement(dossiers), q=q.strip(), total_filtre=total,
                       libelle=libelle_lot(lot, [d.document.id for _, d in dossiers]))
+
+    def notice_idref(self, ppn: str):
+        """Notice IdRef d'un PPN proposé (forme, dates, 340), pour aider au choix ; en cache
+        30 jours, une erreur n'est pas mise en cache (décision du 30/11)."""
+        from humatheque.services.idref_notice import NoticeIdref, lire
+
+        ppn = ppn.strip().upper()
+        cache = self.store.notice_idref(ppn)
+        if cache and datetime.now(UTC) - cache[1] < timedelta(days=30):
+            return NoticeIdref(**cache[0])
+        n = lire(ppn, self.reglages.idref_notice_url)
+        if not n.erreur:
+            self.store.ecrire_notice_idref(ppn, n.model_dump())
+        return n
 
     def renommer_lot(self, lot_id: str, nom: str) -> Lot:
         """Nom du lot saisi par un catalogueur ; vide : retour au libellé calculé."""
