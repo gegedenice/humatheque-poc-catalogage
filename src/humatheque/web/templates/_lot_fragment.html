@@ -1,76 +1,39 @@
 {% from "_composants.html" import badge, vide, en_cours, repartition %}
-{% set filtres = [("tous", "Tous"), ("a_reprendre", "À reprendre"), ("incidents", "Incidents")] %}
 <div id="lot-dyn" class="flex flex-wrap gap-6 items-start"
-     {% if vue.en_cours %}hx-get="/lots/{{ vue.lot.id }}/fragment?filtre={{ vue.filtre }}" hx-trigger="every 3s" hx-swap="outerHTML"{% endif %}>
+     {% if vue.en_cours %}hx-get="/lots/{{ vue.lot.id }}/fragment?filtre={{ vue.filtre }}&q={{ vue.q | urlencode }}" hx-trigger="every 3s" hx-swap="outerHTML"{% endif %}>
   <div class="flex-[999_1_640px] min-w-0 flex flex-col gap-6">
   <section class="carte min-w-0 flex flex-col gap-4">
     <div class="flex flex-wrap items-center justify-between gap-3">
-      <h2 class="mb-0 text-[22px]">Documents à reprendre</h2>
-      <nav class="flex flex-wrap gap-2" aria-label="Filtres">
-        {% for code, libelle in filtres %}
-        <a class="filtre {% if vue.filtre == code %}filtre-actif{% endif %}" href="/lots/{{ vue.lot.id }}?filtre={{ code }}"
-           hx-get="/lots/{{ vue.lot.id }}/fragment?filtre={{ code }}" hx-target="#lot-dyn" hx-swap="outerHTML"
-           hx-push-url="/lots/{{ vue.lot.id }}?filtre={{ code }}" aria-pressed="{{ 'true' if vue.filtre == code else 'false' }}">{% if vue.filtre == code %}✓ {% endif %}{{ libelle }}</a>
-        {% endfor %}
-      </nav>
+      <h2 class="mb-0 text-[22px]">Documents</h2>
+      {# Recherche : hors de la liste remplacée, pour garder la saisie et le focus #}
+      <form id="form-recherche-lot" role="search" class="flex-1 max-w-sm min-w-[220px]" action="/lots/{{ vue.lot.id }}"
+            hx-get="/lots/{{ vue.lot.id }}/documents" hx-trigger="input changed delay:300ms from:#recherche-lot, submit"
+            hx-target="#liste-documents" hx-swap="outerHTML">
+        <label class="sr-only" for="recherche-lot">Rechercher dans le lot</label>
+        <input id="recherche-lot" class="champ champ-sm rounded-full w-full" type="search" name="q" value="{{ vue.q }}"
+               placeholder="Titre, chemin, auteur, PPN…" autocomplete="off" {% if vue.en_cours %}hx-preserve="true"{% endif %}>
+      </form>
     </div>
-    {% if vue.file %}
-    <div class="defilant"><table class="tableau min-w-[640px]">
-      <thead><tr><th>Document</th><th>Étape</th><th>Issue</th><th>Motif</th><th><span class="sr-only">Action</span></th></tr></thead>
-      <tbody>
-      {% for l in vue.file %}
-        <tr class="{% if l.traite %}text-sourdine{% endif %}">
-          <td>{% if l.titre %}<span class="block font-semibold">{{ l.titre | truncate(70) }}</span>{% endif %}
-            <span class="font-mono text-xs text-sourdine break-all">{{ l.document_id }}</span></td>
-          <td class="whitespace-nowrap">{{ l.etape_libelle or "-" }}</td>
-          <td><span class="flex flex-col items-start gap-1">{{ badge(l.routage) }}
-            {% if l.nb_exceptions %}<span class="text-xs text-decision">{{ l.nb_exceptions }} exception(s)</span>{% endif %}</span></td>
-          <td class="text-sourdine">{{ l.motif or "" }}</td>
-          <td class="whitespace-nowrap text-right">
-            {% if l.traite %}<span class="text-xs text-auto font-medium">✓ traité hors outil</span>
-            {% else %}<a class="btn-discret btn-sm" href="/dossiers/{{ l.dossier_id }}">Reprendre</a>{% endif %}
-          </td>
-        </tr>
-      {% endfor %}
-      </tbody>
-    </table></div>
-    {% elif vue.en_cours %}
-      <div class="vide">{{ en_cours("Traitement en cours : les exceptions apparaîtront ici.") }}</div>
-    {% elif vue.filtre == "tous" %}
-      <div class="avis bg-auto-clair text-auto-fonce font-medium">File vide : aucun document à reprendre. Les {{ vue.indicateurs.passes_seuls }} notice(s) passées seules sont prêtes.</div>
-    {% else %}{{ vide("Aucun document dans cette catégorie.") }}{% endif %}
+    {% include "_lot_documents.html" %}
   </section>
-
-  {% if vue.passes %}
-  <section class="carte min-w-0 flex flex-col gap-3" aria-label="Documents terminés">
-    <h2 class="mb-0">Documents terminés <span class="text-sourdine font-normal">({{ vue.passes | length }})</span></h2>
-    <div class="defilant"><table class="tableau min-w-[560px]">
-      <thead><tr><th>Document</th><th>Résultat</th><th><span class="sr-only">Actions</span></th></tr></thead>
-      <tbody>
-      {% for l in vue.passes %}
-        <tr>
-          <td>{% if l.titre %}<span class="block font-semibold">{{ l.titre | truncate(70) }}</span>{% endif %}
-            <span class="font-mono text-xs text-sourdine break-all">{{ l.document_id }}</span></td>
-          <td><span class="flex flex-col items-start gap-1">{{ badge("terminé") }}<span class="text-sourdine">{{ l.motif or "" }}</span>
-            {% if l.repris %}<span class="text-xs text-sourdine">repris par un catalogueur</span>{% endif %}</span></td>
-          <td class="whitespace-nowrap text-right">
-            <a class="btn-tonal btn-sm" href="/dossiers/{{ l.dossier_id }}">Voir</a></td>
-        </tr>
-      {% endfor %}
-      </tbody>
-    </table></div>
-  </section>
-  {% endif %}
   </div>
 
   <aside class="flex-[1_1_320px] min-w-0 flex flex-col gap-6 lg:sticky lg:top-3">
-    {% if vue.indicateurs.par_routage %}
+    {% set pc = vue.indicateurs.par_categorie %}
+    {% if pc %}
+    {# Répartition par catégorie (30/11), mêmes couleurs que la liste #}
+    {% set cats = [("creee", "Notice créée", "auto"), ("convertie", "Notice convertie", "conversion"),
+                   ("existante", "Notice déjà existante", "primaire"), ("hors_outil", "Traité hors outil", "sourdine"),
+                   ("a_reprendre", "À reprendre", "decision"), ("incident", "Incident", "sortie")] %}
+    {% set total = pc.values() | sum %}
     <section class="carte">
-      <h2>Répartition des issues</h2>
-      {{ repartition(vue.indicateurs.par_routage) }}
+      <h2>Répartition</h2>
+      <div class="flex h-2.5 rounded-full overflow-hidden bg-filet">
+        {% for c, libelle, couleur in cats if pc.get(c) %}<span class="block h-full bg-{{ couleur }}" style="width: {{ 100 * pc[c] / total }}%" title="{{ libelle }} : {{ pc[c] }}"></span>{% endfor %}
+      </div>
       <ul class="mt-3 space-y-1.5 text-sm">
-        {% for r, n in vue.indicateurs.par_routage.items() %}
-        <li class="flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-full bg-{{ classe_routage(r) }}"></span>{{ libelle_routage(r) }}<span class="ml-auto font-mono">{{ n }}</span></li>
+        {% for c, libelle, couleur in cats if pc.get(c) %}
+        <li class="flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-full bg-{{ couleur }}"></span>{{ libelle }}<span class="ml-auto font-mono">{{ pc[c] }}</span></li>
         {% endfor %}
       </ul>
     </section>

@@ -30,7 +30,8 @@
     <span class="text-[13px] text-sourdine">{{ vue.lots | selectattr("lot.declencheur", "equalto", "manuel") | list | length }} manuel(s)</span></div>
   <div class="kpi"><span class="kpi-libelle">Documents traités</span><span class="text-4xl font-semibold leading-none">{{ vue.lots | map(attribute="lot.nb_documents") | sum }}</span>
     <span class="text-[13px] text-sourdine">thèses et mémoires</span></div>
-  <div class="kpi"><span class="kpi-libelle">Terminés</span><span class="text-4xl font-semibold leading-none">{{ vue.lots | map(attribute="indicateurs.passes_seuls") | sum }}</span>
+  {% set ns_t = namespace(n=0) %}{% for r in vue.lots %}{% set ns_t.n = ns_t.n + r.indicateurs.termines %}{% endfor %}
+  <div class="kpi"><span class="kpi-libelle">Terminés</span><span class="text-4xl font-semibold leading-none">{{ ns_t.n }}</span>
     <span class="text-[13px] text-sourdine">sans intervention</span></div>
   <div class="kpi"><span class="kpi-libelle">Balayages du bucket</span><span class="text-4xl font-semibold leading-none">{{ balayages | length }}</span>
     <span class="text-[13px] text-sourdine">{{ balayages | selectattr("resultat.erreur") | list | length }} en échec</span></div>
@@ -53,7 +54,7 @@
       <span aria-hidden="true" class="w-10 h-10 rounded-xl bg-rail text-sourdine flex items-center justify-center font-bold">B</span>
       {% endif %}
       <div class="flex-[1_1_260px] min-w-0 flex flex-col gap-0.5">
-        <span class="font-semibold">{% if i.type == "traitement" %}<span class="font-mono text-sm">{{ i.lot_id }}</span> · {{ i.documents | length }} document(s){% else %}Balayage du bucket{% endif %}</span>
+        <span class="font-semibold">{% if i.type == "traitement" %}{% if r %}{{ r.libelle }}{% else %}<span class="font-mono text-sm">{{ i.lot_id }}</span>{% endif %} · {{ i.documents | length }} document(s){% else %}Balayage du bucket{% endif %}</span>
         <span class="text-[13px] text-sourdine break-all">
           {% if i.type == "balayage" %}{% if i.resultat.erreur %}<span class="text-sortie">échec : {{ i.resultat.erreur }}</span>{% else %}{{ i.resultat.nouveaux or 0 }} nouveau(x) dossier(s){% endif %}
           {% elif i.documents | length <= 3 %}<span class="font-mono">{{ i.documents | join(", ") }}</span>

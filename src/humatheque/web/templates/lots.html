@@ -29,8 +29,9 @@
       <span class="text-[13px] text-sourdine">traitement en tâche de fond</span></div>
     <div class="kpi"><span class="kpi-libelle">Documents à reprendre</span><span class="text-4xl font-semibold leading-none">{{ vue.lots | map(attribute="indicateurs.en_attente") | sum }}</span>
       <span class="text-[13px] text-sourdine">dans {{ vue.a_reprendre | length }} lot(s)</span></div>
-    <div class="kpi"><span class="kpi-libelle">Terminés</span><span class="text-4xl font-semibold leading-none">{{ vue.lots | map(attribute="indicateurs.passes_seuls") | sum }}</span>
-      <span class="text-[13px] text-sourdine">sans intervention</span></div>
+    {% set ns_t = namespace(n=0, repris=0) %}{% for r in vue.lots %}{% set ns_t.n = ns_t.n + r.indicateurs.termines %}{% endfor %}
+    <div class="kpi"><span class="kpi-libelle">Terminés</span><span class="text-4xl font-semibold leading-none">{{ ns_t.n }}</span>
+      <span class="text-[13px] text-sourdine">notice créée, convertie ou déjà existante</span></div>
   </section>
 
   {% if vue.a_reprendre and vue.etat != "en_cours" %}
@@ -42,7 +43,7 @@
         <span class="flex items-baseline justify-between gap-2">
           <span class="font-semibold">{{ r.indicateurs.en_attente }} document(s) à reprendre</span>
           <span class="text-xs text-sourdine whitespace-nowrap">{{ r.lot.cree_le | date }}</span></span>
-        <span class="font-mono text-xs text-contour break-all">{{ r.lot.id }}</span>
+        <span class="text-[13px] break-all">{{ r.libelle }}</span>
         {{ repartition(r.indicateurs.par_routage) }}
       </a>
       {% endfor %}
@@ -69,8 +70,8 @@
       <tbody>
       {% for r in vue.lots %}{% set ind = r.indicateurs %}
         <tr>
-          <td><span class="block font-mono text-[13px]">{{ r.lot.id }}</span>
-            <span class="text-xs text-sourdine">créé le {{ r.lot.cree_le | date("%d/%m/%Y %H:%M") }}</span></td>
+          <td><a class="block font-semibold text-encre break-all" href="/lots/{{ r.lot.id }}">{{ r.libelle }}</a>
+            <span class="text-xs text-sourdine">créé le {{ r.lot.cree_le | date("%d/%m/%Y %H:%M") }} · <span class="font-mono">{{ r.lot.id }}</span></span></td>
           <td class="whitespace-nowrap">{{ ind.documents }} {{ "thèse(s)" if r.lot.parametres.type_document == "these" else "mémoire(s)" }}</td>
           <td class="font-mono text-xs">{{ r.lot.parametres.fournisseur or "-" }}</td>
           <td><span class="puce-contour h-6 text-xs">{{ r.lot.declencheur }}</span></td>

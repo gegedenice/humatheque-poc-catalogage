@@ -43,8 +43,8 @@ def lister_lots(request: Request, etat: str = "", declencheur: str = "", type_do
 
 
 @routeur.get("/lots/{lot_id}", response_model=VueLot)
-def lot(request: Request, lot_id: str, filtre: str = "tous") -> VueLot:
-    return _app(request).vue_lot(lot_id, filtre)
+def lot(request: Request, lot_id: str, filtre: str = "tous", q: str = "") -> VueLot:
+    return _app(request).vue_lot(lot_id, filtre, q)
 
 
 @routeur.get("/lots/{lot_id}/rapport.csv", response_class=PlainTextResponse)

@@ -83,6 +83,8 @@ class Lot(BaseModel):
     parametres: dict[str, Any]
     nb_documents: int
     termine_le: datetime | None = None
+    nom: str | None = Field(None, description="libellé saisi par un catalogueur (sinon calculé)")
+    archive_le: datetime | None = Field(None, description="lot archivé : masqué des listes, réversible")
 
 
 class LigneDossier(BaseModel):
@@ -114,6 +116,11 @@ class Store:
         self._verrou = threading.Lock()
         with self._connexion() as c:
             c.executescript(SCHEMA)
+            # Colonnes ajoutées après coup (12/2026) : bases existantes mises à niveau sans perte
+            colonnes = {r[1] for r in c.execute("PRAGMA table_info(lots)")}
+            for col in ("nom", "archive_le"):
+                if col not in colonnes:
+                    c.execute(f"ALTER TABLE lots ADD COLUMN {col} TEXT")
 
     @contextmanager
     def _connexion(self) -> Iterator[sqlite3.Connection]:
@@ -128,9 +135,27 @@ class Store:
     # ------------------------------------------------------------ lots
     def creer_lot(self, lot: Lot) -> None:
         with self._verrou, self._connexion() as c:
-            c.execute("INSERT INTO lots VALUES (?, ?, ?, ?, ?, ?, ?)",
+            c.execute("INSERT INTO lots (id, cree_le, mode, declencheur, parametres, nb_documents, termine_le, nom) "
+                      "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                       (lot.id, lot.cree_le.isoformat(), lot.mode, lot.declencheur,
-                       json.dumps(lot.parametres, ensure_ascii=False), lot.nb_documents, None))
+                       json.dumps(lot.parametres, ensure_ascii=False), lot.nb_documents, None, lot.nom))
+
+    def renommer_lot(self, lot_id: str, nom: str | None) -> None:
+        with self._verrou, self._connexion() as c:
+            c.execute("UPDATE lots SET nom = ? WHERE id = ?", (nom, lot_id))
+
+    def archiver_lot(self, lot_id: str, archive: bool) -> None:
+        with self._verrou, self._connexion() as c:
+            c.execute("UPDATE lots SET archive_le = ? WHERE id = ?", (_maintenant() if archive else None, lot_id))
+
+    def supprimer_lot(self, lot_id: str) -> None:
+        """Suppression définitive : versions de notice, dossiers et lot ; l'historique garde
+        la trace du traitement (lot_id conservé, lot introuvable)."""
+        with self._verrou, self._connexion() as c:
+            c.execute("DELETE FROM notice_versions WHERE dossier_id IN (SELECT id FROM dossiers WHERE lot_id = ?)",
+                      (lot_id,))
+            c.execute("DELETE FROM dossiers WHERE lot_id = ?", (lot_id,))
+            c.execute("DELETE FROM lots WHERE id = ?", (lot_id,))
 
     def terminer_lot(self, lot_id: str) -> None:
         with self._verrou, self._connexion() as c:
@@ -145,16 +170,19 @@ class Store:
             r = c.execute("SELECT * FROM lots WHERE id = ?", (lot_id,)).fetchone()
         return self._lot(r) if r else None
 
-    def lots(self, limite: int = 50) -> list[Lot]:
+    def lots(self, limite: int = 50, archives: bool | None = False) -> list[Lot]:
+        """Lots les plus récents ; archives : False (défaut) les exclut, True seulement eux, None tous."""
+        condition = {False: "WHERE archive_le IS NULL", True: "WHERE archive_le IS NOT NULL", None: ""}[archives]
         with self._connexion() as c:
-            rows = c.execute("SELECT * FROM lots ORDER BY cree_le DESC, id DESC LIMIT ?", (limite,)).fetchall()
+            rows = c.execute(f"SELECT * FROM lots {condition} ORDER BY cree_le DESC, id DESC LIMIT ?",
+                             (limite,)).fetchall()
         return [self._lot(r) for r in rows]
 
     @staticmethod
     def _lot(r: sqlite3.Row) -> Lot:
         return Lot(id=r["id"], cree_le=r["cree_le"], mode=r["mode"], declencheur=r["declencheur"],
                    parametres=json.loads(r["parametres"]), nb_documents=r["nb_documents"],
-                   termine_le=r["termine_le"])
+                   termine_le=r["termine_le"], nom=r["nom"], archive_le=r["archive_le"])
 
     # ------------------------------------------------------------ dossiers
     def enregistrer_dossier(self, d: Dossier, lot_id: str, rang: int, etat: str) -> None:

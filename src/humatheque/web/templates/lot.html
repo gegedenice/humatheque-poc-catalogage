@@ -1,7 +1,21 @@
 {% extends "base.html" %}
-{% block titre %}Lot {{ vue.lot.id }}{% endblock %}
-{% block fil %}<a class="text-sourdine" href="/lots">Lots</a> › <span class="font-mono">{{ vue.lot.id }}</span>{% endblock %}
-{% block entete %}<h1>Lot de {{ vue.lot.nb_documents }} {{ "thèse(s)" if vue.lot.parametres.type_document == "these" else "mémoire(s)" }}</h1>{% endblock %}
+{% block titre %}{{ vue.libelle }}{% endblock %}
+{% block fil %}<a class="text-sourdine" href="/lots">Lots</a> › {{ vue.libelle }}{% endblock %}
+{% block entete %}
+<div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+  <h1 class="break-all">{{ vue.libelle }}</h1>
+  <span class="text-sourdine">{{ vue.lot.nb_documents }} {{ "thèse(s)" if vue.lot.parametres.type_document == "these" else "mémoire(s)" }}</span>
+  <span class="font-mono text-xs text-contour" title="Identifiant technique du lot">{{ vue.lot.id }}</span>
+  <details class="text-sm">
+    <summary class="cursor-pointer text-primaire font-medium">Renommer</summary>
+    <form method="post" action="/lots/{{ vue.lot.id }}/nom" class="flex flex-wrap items-center gap-2 mt-2">
+      <input class="champ champ-sm w-80" name="nom" value="{{ vue.lot.nom or '' }}" placeholder="{{ vue.libelle }}" aria-label="Nom du lot">
+      <button class="btn-principal btn-sm">Enregistrer</button>
+      <span class="text-xs text-sourdine">vide : nom calculé (chemin S3 ou fichiers)</span>
+    </form>
+  </details>
+</div>
+{% endblock %}
 {% block contenu %}
 {% with retour_lot = None %}{% include "_retour.html" %}{% endwith %}
 <p class="sr-only">Reporting du lot : documents terminés, à reprendre et en incident.</p>

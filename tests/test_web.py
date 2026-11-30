@@ -95,7 +95,7 @@ def test_mode2_lot_file_filtres_et_exports(client):
     assert r.headers["location"].startswith("/lots/")
     lot = r.headers["location"]
     page = client.get(lot)
-    assert "Documents à reprendre" in html.unescape(page.text)
+    assert 'id="liste-documents"' in page.text and 'id="recherche-lot"' in page.text
     assert page.text.count(">Reprendre</a>") == 3 and "229969437" in page.text
     # filtre en fragment HTMX, indicateurs en hx-swap-oob
     frag = client.get(f"{lot}/fragment?filtre=incidents", headers={"HX-Request": "true"})
@@ -206,9 +206,9 @@ def test_apercu_documents_passes_seuls(client, app):
     simuler()
     lot = _televerser(client, n=2).headers["location"]
     page = html.unescape(client.get(lot).text)
-    assert "Documents terminés" in page and page.count('">Voir</a>') == 2 and "/apercu\">Voir" not in page
+    assert "Notice créée" in page and page.count('">Voir</a>') == 2 and "/apercu\">Voir" not in page
     lot_id = lot.rsplit("/", 1)[1]
-    dossier_id = app.vue_lot(lot_id).passes[0].dossier_id
+    dossier_id = app.vue_lot(lot_id, "creees").file[0].dossier_id
     apercu = client.get(f"/dossiers/{dossier_id}/apercu")
     assert apercu.status_code == 200
     assert 'id="visionneuse"' in apercu.text and 'id="editeur-notice"' not in apercu.text
@@ -372,3 +372,40 @@ def test_confirmer_notice_existante(client, app):
     assert "Confirmer : notice déjà présente" not in page
     r = client.post(f"{dossier}/notice-existante", data={"auteur": "Camille"})
     assert r.status_code == 422  # déjà terminé
+
+
+# ---------------------------------------------------------------- page d'un lot (30/11)
+def test_libelle_lot():
+    from datetime import datetime, timezone
+
+    from humatheque.application import libelle_lot
+    from humatheque.store import Lot
+
+    lot = Lot(id="L1", cree_le=datetime(2026, 11, 24, tzinfo=timezone.utc), mode=2, declencheur="periodique",
+              parametres={}, nb_documents=2)
+    assert libelle_lot(lot, ["MM/CRALMI_MRM/CRALMI/Doc_01", "MM/CRALMI_MRM/CRALMI/Doc_02"]) == "MM/CRALMI_MRM/CRALMI"
+    assert libelle_lot(lot, ["MM/A/Doc_01", "TH/B/Doc_02", "TH/C/Doc_03"]) == "MM/A/Doc_01, TH/B/Doc_02 (+ 1)"
+    assert libelle_lot(lot.model_copy(update={"declencheur": "manuel"}), ["scan.png", "b.png"]) \
+        == "Chargement manuel · scan.png (+ 1)"
+    assert libelle_lot(lot.model_copy(update={"nom": "Fonds CRALMI"}), ["x"]) == "Fonds CRALMI"
+
+
+@respx.mock
+def test_lot_filtres_recherche_et_nom(client, app):
+    simuler()
+    lot = _televerser(client, n=2).headers["location"]
+    lot_id = lot.rsplit("/", 1)[1]
+    page = html.unescape(client.get(lot).text)
+    assert "Chargement manuel · 001_p0.png (+ 1)" in page and "notice créée" in page and "Incidents" in page
+    # filtres et recherche : fragment de liste, adresse de la page dans HX-Push-Url
+    r = client.get(f"/lots/{lot_id}/documents", params={"filtre": "creees", "q": "democratie"})
+    assert r.status_code == 200 and 'id="liste-documents"' in r.text and r.text.count('">Voir</a>') == 2
+    assert r.headers["HX-Push-Url"] == f"/lots/{lot_id}?filtre=creees&q=democratie"
+    r = client.get(f"/lots/{lot_id}/documents", params={"q": "introuvable"})
+    assert "Aucun document ne correspond" in html.unescape(r.text)
+    assert len(app.vue_lot(lot_id, q="Dubois").file) == 2 and app.vue_lot(lot_id, "a_reprendre", "x").file == []
+    # renommer, puis revenir au nom calculé
+    client.post(f"/lots/{lot_id}/nom", data={"nom": "Essai CRALMI"})
+    assert "Essai CRALMI" in html.unescape(client.get("/lots").text)
+    client.post(f"/lots/{lot_id}/nom", data={"nom": " "})
+    assert app.vue_lot(lot_id).libelle.startswith("Chargement manuel")

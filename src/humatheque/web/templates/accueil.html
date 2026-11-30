@@ -47,10 +47,10 @@
     {% for r in vue.lots %}
     <a href="/lots/{{ r.lot.id }}" class="tuile flex flex-col gap-2.5 no-underline text-encre hover:text-encre hover:bg-tonal">
       <span class="flex justify-between gap-2">
-        <span class="font-semibold">{{ r.lot.nb_documents }} {{ "thèse(s)" if r.lot.parametres.type_document == "these" else "mémoire(s)" }}</span>
-        <span class="text-xs text-sourdine">{{ r.lot.cree_le | date }}</span>
+        <span class="font-semibold break-all">{{ r.libelle }}</span>
+        <span class="text-xs text-sourdine whitespace-nowrap">{{ r.lot.cree_le | date }}</span>
       </span>
-      <span class="font-mono text-xs text-contour">{{ r.lot.id }} · {{ r.lot.declencheur }}</span>
+      <span class="text-xs text-sourdine">{{ r.lot.nb_documents }} {{ "thèse(s)" if r.lot.parametres.type_document == "these" else "mémoire(s)" }} · {{ r.lot.declencheur }}</span>
       {% if r.en_cours %}
       <div class="h-2 rounded-full bg-primaire-clair overflow-hidden"><span class="block h-full w-1/3 bg-primaire animate-pulse"></span></div>
       <span class="text-[13px] text-sourdine">en cours ({{ r.indicateurs.en_cours }})</span>

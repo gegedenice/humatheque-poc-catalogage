@@ -114,14 +114,32 @@ def lots(request: Request, etat: str = "", declencheur: str = "", type_document:
 
 # ---------------------------------------------------------------- lot (mode 2)
 @routeur.get("/lots/{lot_id}")
-def lot(request: Request, lot_id: str, filtre: str = "tous"):
-    return _rendre(request, "lot.html", vue=_app(request).vue_lot(lot_id, filtre))
+def lot(request: Request, lot_id: str, filtre: str = "tous", q: str = ""):
+    return _rendre(request, "lot.html", vue=_app(request).vue_lot(lot_id, filtre, q))
 
 
 @routeur.get("/lots/{lot_id}/fragment")
-def lot_fragment(request: Request, lot_id: str, filtre: str = "tous"):
-    """File d'exceptions + journal, indicateurs et bandeau en hx-swap-oob."""
-    return _rendre(request, "_lot_fragment.html", vue=_app(request).vue_lot(lot_id, filtre), oob=True)
+def lot_fragment(request: Request, lot_id: str, filtre: str = "tous", q: str = ""):
+    """Liste des documents + journal, indicateurs et bandeau en hx-swap-oob (rafraîchissement)."""
+    return _rendre(request, "_lot_fragment.html", vue=_app(request).vue_lot(lot_id, filtre, q), oob=True)
+
+
+@routeur.get("/lots/{lot_id}/documents")
+def lot_documents(request: Request, lot_id: str, filtre: str = "tous", q: str = ""):
+    """Liste des documents seule (filtres et recherche), sans toucher au champ de recherche ;
+    l'adresse de la page suit le filtre et la recherche (HX-Push-Url)."""
+    from urllib.parse import urlencode
+
+    r = _rendre(request, "_lot_documents.html", vue=_app(request).vue_lot(lot_id, filtre, q))
+    params = {k: v for k, v in {"filtre": filtre if filtre != "tous" else "", "q": q.strip()}.items() if v}
+    r.headers["HX-Push-Url"] = f"/lots/{lot_id}" + (f"?{urlencode(params)}" if params else "")
+    return r
+
+
+@routeur.post("/lots/{lot_id}/nom")
+def lot_nom(request: Request, lot_id: str, nom: Annotated[str, Form()] = ""):
+    _app(request).renommer_lot(lot_id, nom)
+    return _rediriger(f"/lots/{lot_id}")
 
 
 @routeur.get("/lots/{lot_id}/rapport.csv")

@@ -691,11 +691,22 @@ défaut sur la version générée.
   désactivé (état actuel).
 - **`/historique`** (ING-F-006, ING-T-004) : balayages et traitements, avec date,
   déclencheur, nombre de documents, issues, lien vers chaque lot.
+- **Libellé d'un lot** (décision du 30/11) : le nom saisi par un catalogueur
+  (« Renommer » sur la page du lot ; vide : retour au calcul), sinon le chemin
+  S3 commun à ses dossiers (`MM/CRALMI_MRM/CRALMI`), sinon ses premiers
+  documents, et pour un chargement manuel « Chargement manuel · premier
+  fichier (+ n) ». L'identifiant technique (`L2026…`) reste affiché en petit.
+  Le libellé remplace l'identifiant partout (accueil, lots, historique,
+  dossier).
 - **`/lots/{id}` Lot** (mode 2) :
-  - les indicateurs de la maquette : documents, passés seuls, en attente,
-    repris ;
-  - les filtres À reprendre / Incidents ;
-  - la file d'exceptions (document, étape, motif, bouton Reprendre) ;
+  - indicateurs (décision du 30/11) : documents ; **terminés**, détaillés en
+    notice créée, notice convertie, notice déjà existante (arrêt Alma / Sudoc
+    ou confirmée) et traité hors outil, avec le nombre de repris ;
+    **à reprendre** ; **incidents**. Chaque ligne filtre la liste ;
+  - une seule liste de documents (à reprendre, puis incidents, puis
+    terminés), avec les filtres Tous / À reprendre / Incidents / Terminés et
+    le détail des terminés, et une **recherche** (titre, chemin, auteur, PPN)
+    qui se combine au filtre ; l'adresse de la page suit filtre et recherche ;
   - le journal ;
   - l'export : CSV du rapport, et toutes les notices produites en ISO 2709 ou
     en UNIMARC/XML (collection) ;
