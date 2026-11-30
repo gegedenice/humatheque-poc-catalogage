@@ -14,6 +14,7 @@
   <a class="filtre {% if actif %}filtre-actif{% endif %}" href="/historique{% if qs %}?{{ qs | join('&') }}{% endif %}" aria-pressed="{{ 'true' if actif else 'false' }}">{% if actif %}✓ {% endif %}{{ libelle }}</a>
 {%- endmacro %}
 
+{% if purges is not none %}<p role="status" class="avis bg-auto-clair text-auto-fonce mb-4">{{ purges }} entrée(s) supprimée(s) de l'historique.</p>{% endif %}
 <nav aria-label="Filtres" class="flex flex-wrap items-center gap-2 mb-6">
   {{ lien_filtre("Tout", "", f_decl) }}{{ lien_filtre("Traitements", "traitement", f_decl) }}{{ lien_filtre("Balayages", "balayage", f_decl) }}
   {% if declencheurs | length > 1 %}
@@ -30,11 +31,26 @@
     <span class="text-[13px] text-sourdine">{{ vue.lots | selectattr("lot.declencheur", "equalto", "manuel") | list | length }} manuel(s)</span></div>
   <div class="kpi"><span class="kpi-libelle">Documents traités</span><span class="text-4xl font-semibold leading-none">{{ vue.lots | map(attribute="lot.nb_documents") | sum }}</span>
     <span class="text-[13px] text-sourdine">thèses et mémoires</span></div>
-  <div class="kpi"><span class="kpi-libelle">Terminés</span><span class="text-4xl font-semibold leading-none">{{ vue.lots | map(attribute="indicateurs.passes_seuls") | sum }}</span>
-    <span class="text-[13px] text-sourdine">sans intervention</span></div>
+  {% set ns_t = namespace(n=0) %}{% for r in vue.lots %}{% set ns_t.n = ns_t.n + r.indicateurs.termines %}{% endfor %}
+  <div class="kpi"><span class="kpi-libelle">Terminés</span><span class="text-4xl font-semibold leading-none">{{ ns_t.n }}</span>
+    <span class="text-[13px] text-sourdine">notice créée, convertie ou déjà existante</span></div>
   <div class="kpi"><span class="kpi-libelle">Balayages du bucket</span><span class="text-4xl font-semibold leading-none">{{ balayages | length }}</span>
     <span class="text-[13px] text-sourdine">{{ balayages | selectattr("resultat.erreur") | list | length }} en échec</span></div>
 </section>
+
+{# Purge (décision du 30/11) : les balayages automatiques vides ne sont plus enregistrés ;
+   ceux d'avant, et les entrées anciennes, se suppriment ici. Les lots ne sont pas touchés. #}
+<details class="carte mb-6" {% if vue.balayages_vides %}open{% endif %}>
+  <summary class="cursor-pointer font-semibold">Purger l'historique{% if vue.balayages_vides %} <span class="font-normal text-sourdine">· {{ vue.balayages_vides }} balayage(s) sans nouveau dossier</span>{% endif %}</summary>
+  <form method="post" action="/historique/purger" class="flex flex-wrap items-center gap-4 mt-3"
+        onsubmit="return confirm('Supprimer ces entrées de l\'historique ? Les lots et leurs dossiers ne sont pas touchés.')">
+    <label class="flex items-center gap-2 text-sm"><input type="checkbox" class="accent-primaire" name="vides" value="1" checked> balayages sans nouveau dossier ({{ vue.balayages_vides }})</label>
+    <label class="flex items-center gap-2 text-sm"><input type="checkbox" class="accent-primaire" onchange="this.form.jours.disabled = !this.checked"> et toutes les entrées de plus de
+      <input class="champ champ-sm w-20 font-mono" type="number" min="1" name="jours" value="30" disabled> jours</label>
+    <button class="btn-principal btn-sm">Purger</button>
+    <span class="text-xs text-sourdine basis-full">Les balayages automatiques qui ne trouvent rien ne sont plus enregistrés ; l'heure du dernier balayage reste visible dans l'administration.</span>
+  </form>
+</details>
 
 <section class="carte">
   {% set ns = namespace(jour="", n=0) %}
@@ -53,7 +69,7 @@
       <span aria-hidden="true" class="w-10 h-10 rounded-xl bg-rail text-sourdine flex items-center justify-center font-bold">B</span>
       {% endif %}
       <div class="flex-[1_1_260px] min-w-0 flex flex-col gap-0.5">
-        <span class="font-semibold">{% if i.type == "traitement" %}<span class="font-mono text-sm">{{ i.lot_id }}</span> · {{ i.documents | length }} document(s){% else %}Balayage du bucket{% endif %}</span>
+        <span class="font-semibold">{% if i.type == "traitement" %}{% if r %}{{ r.libelle }}{% else %}<span class="font-mono text-sm">{{ i.lot_id }}</span>{% endif %} · {{ i.documents | length }} document(s){% else %}Balayage du bucket{% endif %}</span>
         <span class="text-[13px] text-sourdine break-all">
           {% if i.type == "balayage" %}{% if i.resultat.erreur %}<span class="text-sortie">échec : {{ i.resultat.erreur }}</span>{% else %}{{ i.resultat.nouveaux or 0 }} nouveau(x) dossier(s){% endif %}
           {% elif i.documents | length <= 3 %}<span class="font-mono">{{ i.documents | join(", ") }}</span>

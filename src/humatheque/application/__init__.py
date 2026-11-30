@@ -15,7 +15,7 @@ import secrets
 import threading
 from collections.abc import Callable
 from concurrent.futures import Executor, Future, ThreadPoolExecutor
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -44,7 +44,76 @@ LIBELLES_ETAPES = {
     "idref_personnes": "IdRef personnes", "idref_organisations": "IdRef organismes",
     "dewey": "Classification Dewey", "generation": "Générateur UNIMARC",
 }
-FILTRES = {"tous": None, "a_reprendre": issues.A_REPRENDRE, "incidents": issues.INCIDENT}
+# Catégorie d'un document traité (décision du 30/11) : les « terminés » se détaillent en
+# notice créée, notice convertie, notice déjà existante (arrêt Alma / Sudoc, confirmée)
+# et traité hors outil.
+CATEGORIES = {"a_reprendre": "À reprendre", "incident": "Incident", "creee": "Notice créée",
+              "convertie": "Notice convertie", "existante": "Notice déjà existante",
+              "hors_outil": "Traité hors outil", "en_cours": "En cours"}
+TERMINES = ("creee", "convertie", "existante", "hors_outil")
+FILTRES = {"tous": None, "a_reprendre": ("a_reprendre",), "incidents": ("incident",), "termines": TERMINES,
+           "creees": ("creee",), "converties": ("convertie",), "existantes": ("existante",),
+           "hors_outil": ("hors_outil",)}
+
+
+def categorie(etat: str, d: Dossier) -> str:
+    if etat != "termine":
+        return "en_cours"
+    if d.cloture:
+        return "hors_outil"
+    routage = d.routage or issues.TERMINE
+    if routage == issues.INCIDENT:
+        return "incident"
+    if routage != issues.TERMINE:
+        return "a_reprendre"
+    if d.notice_convertie:
+        return "convertie"
+    return "creee" if d.notice else "existante"
+
+
+def _sans_accents(texte: str) -> str:
+    import unicodedata
+
+    return "".join(c for c in unicodedata.normalize("NFD", texte.lower()) if not unicodedata.combining(c))
+
+
+def _auteur(d: Dossier) -> str | None:
+    a = (d.metadonnees or {}).get("author")
+    return ", ".join(map(str, a)) if isinstance(a, list) else (str(a) if a else None)
+
+
+def correspond(q: str, d: Dossier) -> bool:
+    """Recherche dans la liste d'un lot : titre, chemin du document, auteur, PPN (Sudoc, Alma)."""
+    termes = _sans_accents(q).split()
+    if not termes:
+        return True
+    champs = [(d.metadonnees or {}).get("title"), d.document.id, _auteur(d), d.ppn_source,
+              d.alma.ppn if d.alma else None]
+    texte = _sans_accents(" ".join(str(c) for c in champs if c))
+    return all(t in texte for t in termes)
+
+
+def libelle_lot(lot: Lot, documents: list[str]) -> str:
+    """Nom saisi, sinon : chemin S3 commun aux dossiers (« MM/CRALMI_MRM/CRALMI »), sinon les
+    premiers documents ; chargement manuel : « Chargement manuel · premier fichier (+ n) »."""
+    if lot.nom:
+        return lot.nom
+    if not documents:
+        return f"Lot du {lot.cree_le:%d/%m/%Y}"
+    if lot.declencheur == "manuel" and not any("/" in d for d in documents):
+        reste = f" (+ {len(documents) - 1})" if len(documents) > 1 else ""
+        return f"Chargement manuel · {documents[0]}{reste}"
+    parties = [d.strip("/").split("/") for d in documents]
+    commun: list[str] = []
+    for segments in zip(*parties):
+        if len(set(segments)) != 1:
+            break
+        commun.append(segments[0])
+    if len(documents) == 1:
+        return documents[0]
+    if commun:
+        return "/".join(commun)
+    return ", ".join(documents[:2]) + (f" (+ {len(documents) - 2})" if len(documents) > 2 else "")
 # Modèles ouverts ; Albert par défaut ; « vlm » devenu « vlm-local » (12/11, alias conservé)
 FOURNISSEURS = ["albert", "vlm-local", "hf", "custom-hf-endpoint"]
 
@@ -313,6 +382,8 @@ class Application(Administration, AdministrationRegles, Studio, Prompts):
                 continue
             routage = d.routage or issues.TERMINE
             ind.par_routage[routage] = ind.par_routage.get(routage, 0) + 1
+            c = categorie(ligne.etat, d)
+            ind.par_categorie[c] = ind.par_categorie.get(c, 0) + 1
             if repris:
                 ind.repris += 1
             if routage == issues.TERMINE and not repris:
@@ -323,7 +394,8 @@ class Application(Administration, AdministrationRegles, Studio, Prompts):
 
     def _resume(self, lot: Lot) -> ResumeLot:
         dossiers = self.store.dossiers_du_lot(lot.id)
-        return ResumeLot(lot=lot, indicateurs=self._indicateurs(dossiers), en_cours=lot.termine_le is None)
+        return ResumeLot(lot=lot, indicateurs=self._indicateurs(dossiers), en_cours=lot.termine_le is None,
+                         libelle=libelle_lot(lot, [d.document.id for _, d in dossiers]))
 
     def synthese_accueil(self) -> dict[str, int]:
         """Chiffres des widgets de l'accueil : lots, documents traités, à reprendre, historique."""
@@ -336,51 +408,117 @@ class Application(Administration, AdministrationRegles, Studio, Prompts):
     def vue_lots(self, etat: str = "", declencheur: str = "", type_document: str = "",
                  limite: int = 200) -> VueLots:
         """Lots les plus récents, filtrés par état (en_cours / termines), déclencheur et type."""
-        if etat not in ("", "en_cours", "termines"):
+        if etat not in ("", "en_cours", "termines", "archives"):
             raise ActionImpossible(f"état de lot inconnu : {etat}")
-        tous = self.store.lots(limite)
+        tous = self.store.lots(limite, archives=etat == "archives")
         retenus = [l for l in tous
-                   if (not etat or (l.termine_le is None) == (etat == "en_cours"))
+                   if (etat in ("", "archives") or (l.termine_le is None) == (etat == "en_cours"))
                    and (not declencheur or l.declencheur == declencheur)
                    and (not type_document or l.parametres.get("type_document") == type_document)]
         resumes = [self._resume(l) for l in retenus]
         return VueLots(lots=resumes, a_reprendre=sorted((r for r in resumes if not r.en_cours and r.indicateurs.en_attente),
                                            key=lambda r: -r.indicateurs.en_attente),
                        etat=etat, declencheur=declencheur, type_document=type_document,
-                       declencheurs=sorted({l.declencheur for l in tous}), total=len(tous))
+                       declencheurs=sorted({l.declencheur for l in tous}), total=len(tous),
+                       archivables=0 if etat == "archives" else
+                       sum(1 for r in resumes if not r.en_cours and not r.indicateurs.en_attente))
 
-    def vue_lot(self, lot_id: str, filtre: str = "tous") -> VueLot:
+    def vue_lot(self, lot_id: str, filtre: str = "tous", q: str = "") -> VueLot:
+        """Un lot : indicateurs, et la liste de ses documents filtrée par catégorie
+        (FILTRES) et par recherche ; à reprendre d'abord, puis incidents, puis terminés."""
         lot = self.store.lot(lot_id)
         if lot is None:
             raise Introuvable(f"lot {lot_id}")
         if filtre not in FILTRES:
             filtre = "tous"
         dossiers = self.store.dossiers_du_lot(lot_id)
-        file, passes = [], []
+        ordre = {c: i for i, c in enumerate(CATEGORIES)}
+        file, total = [], 0
         for ligne, d in dossiers:
-            if ligne.etat == "termine" and (d.routage or issues.TERMINE) == issues.TERMINE:
-                passes.append(LigneException(
-                    dossier_id=d.id, document_id=d.document.id, titre=(d.metadonnees or {}).get("title"),
-                    etape=d.etape_arret, etape_libelle=LIBELLES_ETAPES.get(d.etape_arret or "", d.etape_arret),
-                    motif=d.motif_arret or (d.decision.motif if d.decision else None), routage=issues.TERMINE,
-                    repris=any(e.type == "resolution" for e in d.journal)))
+            c = categorie(ligne.etat, d)
+            if c == "en_cours" or (FILTRES[filtre] and c not in FILTRES[filtre]):
                 continue
-            if ligne.etat != "termine":
-                continue
-            if FILTRES[filtre] and d.routage != FILTRES[filtre]:
+            total += 1
+            if not correspond(q, d):
                 continue
             ouvertes = [e for e in d.exceptions if not e.resolue]
             etape = d.etape_arret or (ouvertes[0].etape if ouvertes else None)
             motif = d.motif_arret or ("; ".join(e.objet + " : " + e.motif for e in ouvertes[:2]) if ouvertes else None)
+            if c in ("creee", "convertie") and not motif:
+                motif = d.decision.motif if d.decision else None
             file.append(LigneException(
                 dossier_id=d.id, document_id=d.document.id, titre=(d.metadonnees or {}).get("title"),
                 etape=etape, etape_libelle=LIBELLES_ETAPES.get(etape or "", etape), motif=motif,
                 routage=d.routage or issues.TERMINE, traite=d.cloture is not None,
-                repris=any(e.type == "resolution" for e in d.journal), nb_exceptions=len(ouvertes)))
-        file.sort(key=lambda l: l.traite)
+                repris=any(e.type == "resolution" for e in d.journal), nb_exceptions=len(ouvertes),
+                categorie=c, auteur=_auteur(d)))
+        file.sort(key=lambda l: ordre[l.categorie])
         return VueLot(lot=lot, indicateurs=self._indicateurs(dossiers), en_cours=lot.termine_le is None,
                       filtre=filtre, file=file, journal=self._journal_lot(lot, dossiers),
-                      etapes=self._avancement(dossiers), passes=passes)
+                      etapes=self._avancement(dossiers), q=q.strip(), total_filtre=total,
+                      libelle=libelle_lot(lot, [d.document.id for _, d in dossiers]))
+
+    def notice_idref(self, ppn: str):
+        """Notice IdRef d'un PPN proposé (forme, dates, 340), pour aider au choix ; en cache
+        30 jours, une erreur n'est pas mise en cache (décision du 30/11)."""
+        from humatheque.services.idref_notice import NoticeIdref, lire
+
+        ppn = ppn.strip().upper()
+        cache = self.store.notice_idref(ppn)
+        if cache and datetime.now(UTC) - cache[1] < timedelta(days=30):
+            return NoticeIdref(**cache[0])
+        n = lire(ppn, self.reglages.idref_notice_url)
+        if not n.erreur:
+            self.store.ecrire_notice_idref(ppn, n.model_dump())
+        return n
+
+    def archiver_lot(self, lot_id: str, archive: bool = True) -> Lot:
+        """Archiver (masquer des listes, réversible) ou désarchiver un lot (décision du 30/11).
+        Un lot en cours ne s'archive pas."""
+        lot = self.store.lot(lot_id)
+        if lot is None:
+            raise Introuvable(f"lot {lot_id}")
+        if archive and lot.termine_le is None:
+            raise ActionImpossible("un lot en cours ne s'archive pas")
+        self.store.archiver_lot(lot_id, archive)
+        return self.store.lot(lot_id)
+
+    def archiver_lots_termines(self) -> int:
+        """Archive les lots terminés sans document à reprendre ni incident."""
+        n = 0
+        for lot in self.store.lots(10000):
+            r = self._resume(lot)
+            if not r.en_cours and not r.indicateurs.en_attente:
+                self.store.archiver_lot(lot.id, True)
+                n += 1
+        return n
+
+    def supprimer_lot(self, lot_id: str) -> int:
+        """Suppression définitive d'un lot archivé : dossiers, versions de notice et images
+        téléversées. Les dossiers S3 du lot redeviennent « nouveaux » au balayage suivant."""
+        lot = self.store.lot(lot_id)
+        if lot is None:
+            raise Introuvable(f"lot {lot_id}")
+        if lot.archive_le is None:
+            raise ActionImpossible("archiver le lot avant de le supprimer")
+        uploads = (self.reglages.dossier_data / "uploads").resolve()
+        dossiers = self.store.dossiers_du_lot(lot_id)
+        for _, d in dossiers:
+            for image in d.document.images:
+                chemin = Path(image).resolve() if not str(image).startswith(("http", "s3:")) else None
+                if chemin and uploads in chemin.parents and chemin.is_file():
+                    chemin.unlink()
+                    if chemin.parent != uploads and not any(chemin.parent.iterdir()):
+                        chemin.parent.rmdir()
+        self.store.supprimer_lot(lot_id)
+        return len(dossiers)
+
+    def renommer_lot(self, lot_id: str, nom: str) -> Lot:
+        """Nom du lot saisi par un catalogueur ; vide : retour au libellé calculé."""
+        if self.store.lot(lot_id) is None:
+            raise Introuvable(f"lot {lot_id}")
+        self.store.renommer_lot(lot_id, nom.strip()[:200] or None)
+        return self.store.lot(lot_id)
 
     def _avancement(self, dossiers: list[tuple[Any, Dossier]]) -> list[dict[str, Any]]:
         lignes = []
@@ -411,7 +549,19 @@ class Application(Administration, AdministrationRegles, Studio, Prompts):
         return j
 
     def historique(self) -> Historique:
-        return Historique(ingestions=self.store.ingestions(), lots=[self._resume(l) for l in self.store.lots(100)])
+        return Historique(ingestions=self.store.ingestions(),
+                          lots=[self._resume(l) for l in self.store.lots(100, archives=None)],
+                          balayages_vides=self.store.compter_purge(True, None))
+
+    def purger_historique(self, vides: bool, jours: int | None) -> int:
+        """Purge de l'historique (décision du 30/11) : balayages sans nouveau dossier, et/ou
+        entrées de plus de `jours` jours. Les lots et leurs dossiers ne sont pas touchés."""
+        if not vides and not jours:
+            raise ActionImpossible("choisir les balayages vides ou une ancienneté")
+        if jours is not None and jours < 1:
+            raise ActionImpossible("ancienneté : au moins 1 jour")
+        avant = datetime.now(UTC) - timedelta(days=jours) if jours else None
+        return self.store.purger_ingestions(vides, avant)
 
     # ============================================================ dossiers
     def _dossier(self, dossier_id: str) -> Dossier:
@@ -439,7 +589,9 @@ class Application(Administration, AdministrationRegles, Studio, Prompts):
             tel.update({"Notice source Sudoc (ISO 2709)": "source.mrc",
                         "Notice source Sudoc (UNIMARC/XML)": "source.xml"})
         titre = (d.contexte.valeurs.get("title") if d.contexte else None) or (d.metadonnees or {}).get("title")
-        return VueDossier(dossier=d, lot_id=ligne.lot_id, etat=ligne.etat, titre=titre,
+        lot = self.store.lot(ligne.lot_id)
+        lot_libelle = libelle_lot(lot, [l.document_id for l in self.store.lignes_du_lot(lot.id)]) if lot else ""
+        return VueDossier(dossier=d, lot_id=ligne.lot_id, lot_libelle=lot_libelle, etat=ligne.etat, titre=titre,
                           etapes=etapes, images=images, champs=champs,
                           exceptions_ouvertes=sum(1 for e in d.exceptions if not e.resolue), telechargements=tel,
                           parcours=parcours(d), alertes=(alertes := regrouper(d.alertes, self.regles.alertes)),
@@ -741,8 +893,11 @@ class Application(Administration, AdministrationRegles, Studio, Prompts):
                                         etat=dernier.etat if dernier else None,
                                         routage=dernier.routage if dernier else None))
         nouveaux = [l.document.id for l in lignes if l.nouveau]
-        self.store.noter_ingestion("balayage", declencheur, [l.document.id for l in lignes],
-                                   {"documents": len(lignes), "nouveaux": len(nouveaux)})
+        # Un balayage automatique sans nouveau dossier n'est plus enregistré (30/11) : l'heure
+        # du dernier balayage reste visible dans l'administration (planificateur).
+        if nouveaux or declencheur == "manuel":
+            self.store.noter_ingestion("balayage", declencheur, [l.document.id for l in lignes],
+                                       {"documents": len(lignes), "nouveaux": len(nouveaux)})
         return VueBucket(configure=True, bucket=self.depot.bucket, prefixe=self.depot.prefixe, dossiers=lignes)
 
     def lancer_selection(self, identifiants: list[str], fournisseur: str | None = None,

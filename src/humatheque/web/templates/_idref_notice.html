@@ -1,0 +1,7 @@
+{# Résumé d'une notice IdRef (forme 200, dates 103, note biographique 340). #}
+{% if n.erreur %}<span class="italic">{{ n.erreur }}</span>
+{% else %}
+<span class="text-encre">{{ n.forme or "" }}</span>{% if n.dates %} · {{ n.dates }}{% endif %}
+{% for note in n.notes %}<span class="block text-encre/90 bg-tonal rounded-lg px-2 py-1 mt-1">{{ note }}</span>
+{% else %}<span class="block italic">pas de note biographique (340)</span>{% endfor %}
+{% endif %}

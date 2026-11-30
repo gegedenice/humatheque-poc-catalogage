@@ -46,17 +46,24 @@ class EtatSpec(BaseModel):
 
 class Indicateurs(BaseModel):
     documents: int = 0
-    passes_seuls: int = 0
-    en_attente: int = 0
+    passes_seuls: int = Field(0, description="terminés sans intervention d'un catalogueur")
+    en_attente: int = Field(0, description="à reprendre ou en incident, non traités hors outil")
     repris: int = 0
     en_cours: int = 0
     par_routage: dict[str, int] = Field(default_factory=dict)
+    # Détail des issues (12/2026) : voir application.CATEGORIES
+    par_categorie: dict[str, int] = Field(default_factory=dict)
+
+    @property
+    def termines(self) -> int:
+        return sum(self.par_categorie.get(c, 0) for c in ("creee", "convertie", "existante", "hors_outil"))
 
 
 class ResumeLot(BaseModel):
     lot: Lot
     indicateurs: Indicateurs
     en_cours: bool
+    libelle: str = Field("", description="nom saisi, sinon chemin S3 commun ou fichiers chargés")
 
 
 class Reglable(BaseModel):
@@ -96,6 +103,8 @@ class LigneException(BaseModel):
     traite: bool = False
     repris: bool = False
     nb_exceptions: int = 0
+    categorie: str = ""
+    auteur: str | None = None
 
 
 class LigneJournal(BaseModel):
@@ -111,7 +120,10 @@ class VueLot(BaseModel):
     file: list[LigneException]
     journal: list[LigneJournal]
     etapes: list[dict[str, Any]] = Field(default_factory=list, description="avancement par étape")
-    passes: list[LigneException] = Field(default_factory=list, description="documents terminés en routage auto")
+    passes: list[LigneException] = Field(default_factory=list, description="(obsolète) documents terminés")
+    q: str = Field("", description="recherche dans la liste (titre, chemin, auteur, PPN)")
+    libelle: str = ""
+    total_filtre: int = Field(0, description="documents de la catégorie avant recherche")
 
 
 class EtapeVue(BaseModel):
@@ -152,6 +164,7 @@ class Bilan(BaseModel):
 class VueDossier(BaseModel):
     dossier: Dossier
     lot_id: str
+    lot_libelle: str = ""
     etat: str
     titre: str | None
     etapes: list[EtapeVue]
@@ -173,6 +186,7 @@ class VueLots(BaseModel):
     type_document: str = ""
     declencheurs: list[str] = Field(default_factory=list, description="déclencheurs présents (choix du filtre)")
     total: int = Field(0, description="nombre de lots avant filtrage")
+    archivables: int = Field(0, description="lots terminés sans rien à reprendre (archivage groupé)")
 
 
 class VueApercu(BaseModel):
@@ -196,6 +210,7 @@ class VueApercu(BaseModel):
 class Historique(BaseModel):
     ingestions: list[Ingestion]
     lots: list[ResumeLot]
+    balayages_vides: int = Field(0, description="balayages sans nouveau dossier, purgeables")
 
 
 class ResumeVersion(BaseModel):

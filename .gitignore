@@ -7,6 +7,7 @@ __pycache__/
 
 # deployment
 deploy/
+run.bat
 
 # Données d'exécution
 data/

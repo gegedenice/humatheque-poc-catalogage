@@ -46,6 +46,8 @@ class Reglages(BaseSettings):
     alma_api_key: SecretStr = SecretStr("")
     sudoc_checker_api_url: str = ""
     idref_qualinka_api_url: str = ""
+    # Notice d'autorité IdRef affichée sous les PPN proposés (aide au choix, 30/11)
+    idref_notice_url: str = "https://www.idref.fr/{ppn}.xml"
     idref_qualinka_api_key: SecretStr = SecretStr("")
     dewey_classification_api_url: str = ""
     classification_api_key: SecretStr = SecretStr("")

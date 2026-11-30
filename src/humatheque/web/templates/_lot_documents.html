@@ -1,0 +1,61 @@
+{# Liste des documents d'un lot : filtres par catégorie et recherche (décision du 30/11).
+   Remplacée seule par les filtres et la recherche ; le champ de recherche reste en dehors. #}
+{% from "_composants.html" import badge, vide, en_cours %}
+{% set pc = vue.indicateurs.par_categorie %}
+{% set termines = vue.indicateurs.termines %}
+{% set filtres = [("tous", "Tous", vue.indicateurs.documents - vue.indicateurs.en_cours),
+                  ("a_reprendre", "À reprendre", pc.get("a_reprendre", 0)),
+                  ("incidents", "Incidents", pc.get("incident", 0)),
+                  ("termines", "Terminés", termines)] %}
+{% set sous = [("creees", "Notice créée", pc.get("creee", 0)), ("converties", "Notice convertie", pc.get("convertie", 0)),
+               ("existantes", "Notice déjà existante", pc.get("existante", 0)), ("hors_outil", "Traité hors outil", pc.get("hors_outil", 0))] %}
+{% set couleurs = {"creee": "bg-auto-clair text-auto-fonce", "convertie": "bg-conversion-clair text-conversion-fonce",
+                   "existante": "bg-primaire-clair text-primaire-fonce", "hors_outil": "bg-rail text-encre"} %}
+{% macro lien_filtre(code, libelle, n, petit=False) -%}
+  <a class="filtre {% if petit %}h-7 px-2.5 text-xs{% endif %} {% if vue.filtre == code %}filtre-actif{% endif %}" href="/lots/{{ vue.lot.id }}?filtre={{ code }}{% if vue.q %}&q={{ vue.q | urlencode }}{% endif %}"
+     hx-get="/lots/{{ vue.lot.id }}/documents?filtre={{ code }}" hx-include="#recherche-lot" hx-target="#liste-documents" hx-swap="outerHTML"
+     aria-pressed="{{ 'true' if vue.filtre == code else 'false' }}">{% if vue.filtre == code %}✓ {% endif %}{{ libelle }} <span class="opacity-70">{{ n }}</span></a>
+{%- endmacro %}
+<div id="liste-documents" class="flex flex-col gap-3">
+  <input type="hidden" name="filtre" value="{{ vue.filtre }}" form="form-recherche-lot">
+  <nav class="flex flex-wrap items-center gap-2" aria-label="Filtres">
+    {% for code, libelle, n in filtres %}{{ lien_filtre(code, libelle, n) }}{% endfor %}
+  </nav>
+  {% if termines %}
+  <nav class="flex flex-wrap items-center gap-2 pl-1" aria-label="Détail des terminés">
+    <span class="text-xs text-sourdine">Terminés :</span>
+    {% for code, libelle, n in sous if n %}{{ lien_filtre(code, libelle, n, True) }}{% endfor %}
+  </nav>
+  {% endif %}
+
+  {% if vue.file %}
+  {% if vue.q %}<p class="text-xs text-sourdine">{{ vue.file | length }} document(s) sur {{ vue.total_filtre }} pour « {{ vue.q }} »</p>{% endif %}
+  <div class="defilant"><table class="tableau min-w-[640px]">
+    <thead><tr><th>Document</th><th>Issue</th><th>Étape</th><th>Motif</th><th><span class="sr-only">Action</span></th></tr></thead>
+    <tbody>
+    {% for l in vue.file %}
+      <tr>
+        <td>{% if l.titre %}<span class="block font-semibold">{{ l.titre | truncate(70) }}</span>{% endif %}
+          {% if l.auteur %}<span class="block text-xs text-sourdine">{{ l.auteur | truncate(60) }}</span>{% endif %}
+          <span class="font-mono text-xs text-sourdine break-all">{{ l.document_id }}</span></td>
+        <td><span class="flex flex-col items-start gap-1">
+          {% if l.categorie in couleurs %}<span class="puce {{ couleurs[l.categorie] }}">{{ {"creee": "Notice créée", "convertie": "Notice convertie", "existante": "Notice existante", "hors_outil": "Hors outil"}[l.categorie] }}</span>
+          {% else %}{{ badge(l.routage) }}{% endif %}
+          {% if l.nb_exceptions %}<span class="text-xs text-decision">{{ l.nb_exceptions }} point(s) à valider</span>{% endif %}
+          {% if l.repris and l.categorie in couleurs %}<span class="text-xs text-sourdine">repris par un catalogueur</span>{% endif %}</span></td>
+        <td class="whitespace-nowrap">{{ l.etape_libelle or "" }}</td>
+        <td class="text-sourdine">{{ l.motif or "" }}</td>
+        <td class="whitespace-nowrap text-right">
+          {% if l.categorie in ("a_reprendre", "incident") %}<a class="btn-discret btn-sm" href="/dossiers/{{ l.dossier_id }}">Reprendre</a>
+          {% else %}<a class="btn-tonal btn-sm" href="/dossiers/{{ l.dossier_id }}">Voir</a>{% endif %}
+        </td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  {% elif vue.en_cours and not vue.total_filtre %}
+    <div class="vide">{{ en_cours("Traitement en cours : les documents apparaîtront ici.") }}</div>
+  {% elif vue.q %}{{ vide("Aucun document ne correspond à « " ~ vue.q ~ " ».") }}
+  {% elif vue.filtre == "a_reprendre" %}<div class="avis bg-auto-clair text-auto-fonce font-medium">Rien à reprendre dans ce lot.</div>
+  {% else %}{{ vide("Aucun document dans cette catégorie.") }}{% endif %}
+</div>
