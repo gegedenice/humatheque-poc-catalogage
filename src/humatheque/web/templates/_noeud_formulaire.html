@@ -1,3 +1,4 @@
+{% from "_composants.html" import selecteur_catalogueur %}
 {# Formulaire d'une branche du pipeline : conditions (valeurs cochées par variable,
    « une de » ou « aucune de ») et résultat. #}
 {% set n = noeud %}
@@ -43,7 +44,7 @@
       <input class="champ champ-sm" name="alerte" value="{{ n.alerte or '' }}"></label>
   </div>
   <div class="flex flex-wrap items-center gap-2 justify-end">
-    <label class="text-sm text-sourdine flex items-center gap-2">Catalogueur <input class="champ champ-sm w-40 rounded-full" name="auteur" value="{{ auteur }}" required></label>
+    <label class="text-sm text-sourdine flex items-center gap-2">Catalogueur {{ selecteur_catalogueur(auteur, catalogueurs, "champ champ-sm w-40 rounded-full") }}</label>
     <button class="btn-principal btn-sm">Enregistrer</button>
   </div>
 </form>

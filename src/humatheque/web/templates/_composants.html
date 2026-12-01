@@ -73,3 +73,15 @@
   </div>
   {% endif %}
 {%- endmacro %}
+
+{% macro selecteur_catalogueur(auteur, catalogueurs, classe="champ champ-sm w-44", id="", nom="auteur", requis=True) -%}
+  {# Catalogueur : liste de l'administration (décision du 01/12) ; sans liste, saisie libre. #}
+  {%- if catalogueurs -%}
+  <select class="{{ classe }}" {% if nom %}name="{{ nom }}"{% endif %} {% if id %}id="{{ id }}"{% endif %} {% if requis %}required{% endif %} aria-label="Catalogueur">
+    <option value="">choisir…</option>
+    {% for c in catalogueurs %}<option value="{{ c.nom }}" {% if c.nom == auteur %}selected{% endif %}>{{ c.nom }}</option>{% endfor %}
+  </select>
+  {%- else -%}
+  <input class="{{ classe }}" {% if nom %}name="{{ nom }}"{% endif %} {% if id %}id="{{ id }}"{% endif %} value="{{ auteur or '' }}" {% if requis %}required{% endif %} aria-label="Catalogueur">
+  {%- endif -%}
+{%- endmacro %}

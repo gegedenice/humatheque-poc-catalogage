@@ -33,5 +33,12 @@
 {% block contenu %}
 {% with retour_lot = None %}{% include "_retour.html" %}{% endwith %}
 <p class="sr-only">Reporting du lot : documents terminés, à reprendre et en incident.</p>
+{% if lien_prevenir %}
+<div role="status" class="avis bg-auto-clair text-auto-fonce flex flex-wrap items-center gap-3 mb-6">
+  <span>✓ {{ nb_prevenir }} document(s) assigné(s) à <strong>{{ prevenir }}</strong>.</span>
+  <a class="btn-principal btn-sm" href="{{ lien_prevenir }}" hx-boost="false">Prévenir par mail</a>
+  <span class="text-xs">ouvre votre messagerie, message prêt à envoyer</span>
+</div>
+{% endif %}
 {% with oob = False %}{% include "_lot_entete.html" %}{% include "_lot_fragment.html" %}{% endwith %}
 {% endblock %}

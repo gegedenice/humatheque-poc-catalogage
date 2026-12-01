@@ -1,3 +1,4 @@
+{% from "_composants.html" import selecteur_catalogueur %}
 {# Studio › Notice UNIMARC : socle commun et variantes, zones listées dans l'ordre de la notice ;
    un clic ouvre l'éditeur de la zone (sous-zones configurables) à côté. #}
 {% set n = notice %}
@@ -52,7 +53,7 @@
         {% endfor %}
       </div>
       <div class="flex items-center gap-2 justify-end">
-        <label class="text-sm text-sourdine flex items-center gap-2">Catalogueur <input class="champ champ-sm w-40 rounded-full" name="auteur" value="{{ auteur }}" required></label>
+        <label class="text-sm text-sourdine flex items-center gap-2">Catalogueur {{ selecteur_catalogueur(auteur, catalogueurs, "champ champ-sm w-40 rounded-full") }}</label>
         <button class="btn btn-sm">Enregistrer les rendus</button>
       </div>
     </form>

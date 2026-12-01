@@ -23,6 +23,8 @@ def _app(request: Request) -> Application:
 
 def _rendre(request: Request, gabarit: str, **contexte):
     contexte.setdefault("auteur", request.cookies.get(COOKIE_AUTEUR, ""))
+    # Liste de l'administration : sélecteur « Catalogueur » de toutes les pages (01/12)
+    contexte.setdefault("catalogueurs", _app(request).catalogueurs())
     return gabarits.TemplateResponse(request, gabarit, contexte)
 
 
@@ -106,6 +108,31 @@ async def creer_lot(
     return _rediriger(f"/lots/{lot.id}")
 
 
+# ---------------------------------------------------------------- catalogueur courant
+@routeur.post("/catalogueur")
+def catalogueur_courant(request: Request, auteur: Annotated[str, Form()] = "", retour: Annotated[str, Form()] = "/"):
+    """Choix du catalogueur courant (en-tête) : mémorisé dans le navigateur (cookie)."""
+    noms = {c.nom for c in _app(request).catalogueurs()}
+    if auteur and auteur not in noms:
+        raise ActionImpossible(f"catalogueur inconnu : {auteur}")
+    r = RedirectResponse(retour if retour.startswith("/") and not retour.startswith("//") else "/", status_code=303)
+    if auteur:
+        r.set_cookie(COOKIE_AUTEUR, auteur, max_age=3600 * 24 * 365, samesite="lax")
+    else:
+        r.delete_cookie(COOKIE_AUTEUR)
+    return r
+
+
+# ---------------------------------------------------------------- documents assignés
+@routeur.get("/mes-documents")
+def mes_documents(request: Request, catalogueur: str = ""):
+    """Documents à reprendre assignés à un catalogueur (par défaut : celui du navigateur)."""
+    a = _app(request)
+    noms = {c.nom for c in a.catalogueurs()}
+    nom = catalogueur or (request.cookies.get(COOKIE_AUTEUR, "") if request.cookies.get(COOKIE_AUTEUR) in noms else "")
+    return _rendre(request, "mes_documents.html", nom=nom, docs=a.documents_assignes(nom) if nom else [])
+
+
 # ---------------------------------------------------------------- lots
 @routeur.get("/lots")
 def lots(request: Request, etat: str = "", declencheur: str = "", type_document: str = ""):
@@ -114,24 +141,30 @@ def lots(request: Request, etat: str = "", declencheur: str = "", type_document:
 
 # ---------------------------------------------------------------- lot (mode 2)
 @routeur.get("/lots/{lot_id}")
-def lot(request: Request, lot_id: str, filtre: str = "tous", q: str = ""):
-    return _rendre(request, "lot.html", vue=_app(request).vue_lot(lot_id, filtre, q))
+def lot(request: Request, lot_id: str, filtre: str = "tous", q: str = "", assigne: str = "",
+        prevenir: str = "", ids: str = ""):
+    a = _app(request)
+    # Après une assignation : lien « Prévenir par mail » (mailto, messagerie de l'utilisateur)
+    lien = a.lien_prevenir(prevenir, [i for i in ids.split(",") if i], str(request.base_url)) if prevenir else None
+    return _rendre(request, "lot.html", vue=a.vue_lot(lot_id, filtre, q, assigne),
+                   prevenir=prevenir, lien_prevenir=lien, nb_prevenir=len([i for i in ids.split(",") if i]))
 
 
 @routeur.get("/lots/{lot_id}/fragment")
-def lot_fragment(request: Request, lot_id: str, filtre: str = "tous", q: str = ""):
+def lot_fragment(request: Request, lot_id: str, filtre: str = "tous", q: str = "", assigne: str = ""):
     """Liste des documents + journal, indicateurs et bandeau en hx-swap-oob (rafraîchissement)."""
-    return _rendre(request, "_lot_fragment.html", vue=_app(request).vue_lot(lot_id, filtre, q), oob=True)
+    return _rendre(request, "_lot_fragment.html", vue=_app(request).vue_lot(lot_id, filtre, q, assigne), oob=True)
 
 
 @routeur.get("/lots/{lot_id}/documents")
-def lot_documents(request: Request, lot_id: str, filtre: str = "tous", q: str = ""):
+def lot_documents(request: Request, lot_id: str, filtre: str = "tous", q: str = "", assigne: str = ""):
     """Liste des documents seule (filtres et recherche), sans toucher au champ de recherche ;
     l'adresse de la page suit le filtre et la recherche (HX-Push-Url)."""
     from urllib.parse import urlencode
 
-    r = _rendre(request, "_lot_documents.html", vue=_app(request).vue_lot(lot_id, filtre, q))
-    params = {k: v for k, v in {"filtre": filtre if filtre != "tous" else "", "q": q.strip()}.items() if v}
+    r = _rendre(request, "_lot_documents.html", vue=_app(request).vue_lot(lot_id, filtre, q, assigne))
+    params = {k: v for k, v in {"filtre": filtre if filtre != "tous" else "", "q": q.strip(),
+                                "assigne": assigne}.items() if v}
     r.headers["HX-Push-Url"] = f"/lots/{lot_id}" + (f"?{urlencode(params)}" if params else "")
     return r
 
@@ -152,6 +185,23 @@ def lot_archive(request: Request, lot_id: str, archive: Annotated[str, Form()] =
 def lot_supprimer(request: Request, lot_id: str):
     _app(request).supprimer_lot(lot_id)
     return _rediriger("/lots?etat=archives")
+
+
+@routeur.post("/lots/{lot_id}/assigner")
+async def lot_assigner(request: Request, lot_id: str):
+    """Assignation des documents cochés ; retour au lot avec le lien « Prévenir par mail »."""
+    from urllib.parse import urlencode
+
+    f = await request.form()
+    ids = [str(v) for v in f.getlist("dossiers")]
+    nom, auteur = str(f.get("a") or ""), _auteur(str(f.get("auteur") or ""))
+    _app(request).assigner(ids, nom, auteur)
+    retour = str(f.get("retour") or f"/lots/{lot_id}")
+    if not retour.startswith(f"/lots/{lot_id}"):
+        retour = f"/lots/{lot_id}"
+    if nom:
+        retour += ("&" if "?" in retour else "?") + urlencode({"prevenir": nom, "ids": ",".join(ids)})
+    return _rediriger(retour, auteur)
 
 
 @routeur.post("/lots/{lot_id}/nom")
@@ -179,7 +229,17 @@ def notices(request: Request, lot_id: str, format_: str):
 @routeur.get("/dossiers/{dossier_id}")
 def dossier(request: Request, dossier_id: str):
     a = _app(request)
-    return _rendre(request, "dossier.html", vue=a.vue_dossier(dossier_id), notice=a.vue_notice(dossier_id))
+    vue = a.vue_dossier(dossier_id)
+    assignation = vue.dossier.assignation
+    lien = a.lien_prevenir(assignation.a, [dossier_id], str(request.base_url)) if assignation else None
+    return _rendre(request, "dossier.html", vue=vue, notice=a.vue_notice(dossier_id), lien_prevenir=lien)
+
+
+@routeur.post("/dossiers/{dossier_id}/assigner")
+def dossier_assigner(request: Request, dossier_id: str, auteur: Annotated[str, Form()],
+                     a: Annotated[str, Form()] = ""):
+    _app(request).assigner([dossier_id], a, _auteur(auteur))
+    return _rediriger(f"/dossiers/{dossier_id}", auteur)
 
 
 @routeur.get("/dossiers/{dossier_id}/apercu")
@@ -464,6 +524,21 @@ def endpoint_hf_reveiller(request: Request):
 @routeur.get("/admin/sante")
 def sante(request: Request):
     return _rendre(request, "_sante.html", sante=_app(request).sante())
+
+
+@routeur.post("/admin/catalogueurs")
+async def catalogueurs(request: Request):
+    """Liste des catalogueurs (lignes c.<i>.nom / c.<i>.email, c.<i>.retirer)."""
+    f = await request.form()
+    lignes: dict[int, dict[str, str]] = {}
+    for cle, valeur in f.multi_items():
+        parties = cle.split(".")
+        if len(parties) == 3 and parties[0] == "c" and parties[1].isdigit():
+            lignes.setdefault(int(parties[1]), {})[parties[2]] = str(valeur)
+    liste = [l for _, l in sorted(lignes.items()) if not l.get("retirer")]
+    auteur = _auteur(str(f.get("auteur") or ""))
+    _app(request).enregistrer_catalogueurs(liste, auteur)
+    return _rediriger("/admin#catalogueurs", auteur)
 
 
 @routeur.post("/admin/reglages")

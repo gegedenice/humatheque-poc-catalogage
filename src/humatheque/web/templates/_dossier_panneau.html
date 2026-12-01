@@ -1,3 +1,4 @@
+{% from "_composants.html" import selecteur_catalogueur %}
 {% from "_composants.html" import badge, vide, en_cours, lien_ppn, json %}
 {% from "_macros_services.html" import ligne_provenance %}
 {% set d = vue.dossier %}
@@ -36,7 +37,7 @@
         <div class="flex flex-wrap items-center gap-2">
           <span class="text-sm text-sourdine">profil {{ notice.profil or "-" }} · <strong id="editeur-statut" class="text-encre">version {{ notice.version }} · {{ notice.statut }}</strong></span>
           <span class="flex-1"></span>
-          <label class="text-xs text-sourdine flex items-center gap-2">Catalogueur <input id="editeur-auteur" class="champ champ-sm w-36" value="{{ auteur }}"></label>
+          <label class="text-xs text-sourdine flex items-center gap-2">Catalogueur {{ selecteur_catalogueur(auteur, catalogueurs, "champ champ-sm w-36", id="editeur-auteur", nom="", requis=False) }}</label>
           <button id="editeur-enregistrer" type="button" class="btn btn-sm" title="Ctrl+S">Enregistrer</button>
           <button id="editeur-valider" type="button" class="btn-succes btn-sm">Valider la notice</button>
         </div>

@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_composants.html" import selecteur_catalogueur %}
 {% from "_composants.html" import vide %}
 {% block titre %}Prompts{% endblock %}
 {% block fil %}Administration · prompts d'extraction (SPEC §5, VLM-T-005){% endblock %}
@@ -27,7 +28,7 @@
       <textarea class="champ font-mono text-xs h-[65vh]" id="regles-texte" name="texte" spellcheck="false">{{ texte if texte is defined and texte else prompt.texte }}</textarea>
       <div id="editeur-regles" data-cible="regles-texte" class="border border-filet rounded-2xl overflow-hidden" style="height: 65vh; min-height: 420px" hidden></div>
       <div class="flex flex-wrap items-center gap-3 justify-end">
-        <label class="text-sm text-sourdine flex items-center gap-2">Catalogueur <input class="champ champ-sm w-44 rounded-full" name="auteur" value="{{ auteur }}" required></label>
+        <label class="text-sm text-sourdine flex items-center gap-2">Catalogueur {{ selecteur_catalogueur(auteur, catalogueurs, "champ champ-sm w-44 rounded-full") }}</label>
         <button class="btn-principal">Enregistrer</button>
       </div>
       <p class="text-xs text-sourdine">L'enregistrement vérifie que le schéma JSON reste lisible, archive la version précédente dans <span class="font-mono">config/prompts/archives/</span> et journalise la modification.</p>
@@ -66,7 +67,7 @@
       </table></div>
       <p class="text-xs text-sourdine">Pour un champ ajouté au prompt (ex. <span class="font-mono">abstract</span>) : donnez un nom de variable et cochez « Active » ; elle devient utilisable dans le studio (sous-zone « Donnée du document »). Un champ sans variable n'est pas repris dans la notice.</p>
       <div class="flex items-center gap-2 justify-end">
-        <label class="text-sm text-sourdine flex items-center gap-2">Catalogueur <input class="champ champ-sm w-40 rounded-full" name="auteur" value="{{ auteur }}" required></label>
+        <label class="text-sm text-sourdine flex items-center gap-2">Catalogueur {{ selecteur_catalogueur(auteur, catalogueurs, "champ champ-sm w-40 rounded-full") }}</label>
         <button class="btn-principal btn-sm">Enregistrer les variables</button>
       </div>
     </form>
