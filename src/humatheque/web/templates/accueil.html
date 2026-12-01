@@ -31,6 +31,7 @@
   <ul class="grid gap-3 grid-cols-[repeat(auto-fit,minmax(240px,1fr))]">  
   {{ entree("/lots", "Lots traités", synthese.lots ~ " lot(s) · " ~ synthese.documents ~ " document(s)" ~ (" · " ~ synthese.a_reprendre ~ " à reprendre" if synthese.a_reprendre else ""), '<rect x="3" y="3" width="7" height="9" rx="2"/><rect x="14" y="3" width="7" height="5" rx="2"/><rect x="14" y="12" width="7" height="9" rx="2"/><rect x="3" y="16" width="7" height="5" rx="2"/>') }}
   {{ entree("/traiter", "Chargement manuel", "téléverser des images ou coller des URL", '<path d="M12 5v14M5 12h14"/>') }}
+  {{ entree("/mes-documents", "Mes documents à reprendre", "documents qui vous sont assignés, tous lots", '<path d="M9 11l3 3 8-8"/><path d="M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/>') }}
   {{ entree("/historique", "Historique", synthese.ingestions ~ " balayage(s) et traitement(s)", '<path d="M4 7a8 8 0 1 1-1 5"/><path d="M4 3v4h4M12 8v4l3 2"/>') }}
   {{ entree("/admin", "Administration", (vue.spec.nb_erreurs ~ " erreur(s) dans les règles") if vue.spec.nb_erreurs else "services, prompts, règles", '<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>', alerte=vue.spec.nb_erreurs) }}
   </ul>

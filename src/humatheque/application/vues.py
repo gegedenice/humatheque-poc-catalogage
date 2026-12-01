@@ -105,6 +105,7 @@ class LigneException(BaseModel):
     nb_exceptions: int = 0
     categorie: str = ""
     auteur: str | None = None
+    assigne: str | None = Field(None, description="catalogueur à qui le document est assigné")
 
 
 class LigneJournal(BaseModel):
@@ -124,6 +125,7 @@ class VueLot(BaseModel):
     q: str = Field("", description="recherche dans la liste (titre, chemin, auteur, PPN)")
     libelle: str = ""
     total_filtre: int = Field(0, description="documents de la catégorie avant recherche")
+    assigne: str = Field("", description="filtre : documents assignés à ce catalogueur")
 
 
 class EtapeVue(BaseModel):

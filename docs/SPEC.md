@@ -708,6 +708,21 @@ défaut sur la version générée.
   n'est possible que pour un lot archivé (confirmation) : dossiers, versions
   de notice et images téléversées sont effacés ; les dossiers S3 du lot
   redeviennent « nouveaux » au balayage suivant.
+- **Catalogueurs et assignation** (décision du 01/12) :
+  - liste des catalogueurs (nom, adresse électronique) gérée dans
+    l'administration et enregistrée dans la base (`data/`, jamais dans git) ;
+  - en tête de chaque page, le **catalogueur courant** se choisit dans cette
+    liste (mémorisé dans le navigateur) ; tous les champs « Catalogueur »
+    deviennent un menu déroulant pré-rempli (saisie libre tant que la liste
+    est vide) ;
+  - un document à reprendre ou en incident s'**assigne** à un catalogueur :
+    cases à cocher et « Assigner » dans la liste d'un lot, ou depuis la carte
+    Bilan du dossier ; l'assignation est journalisée dans le dossier ; filtre
+    « Assignés à » sur la page du lot et page **« Mes documents à
+    reprendre »** (`/mes-documents`, tous lots non archivés) ;
+  - **« Prévenir par mail »** : lien `mailto:` qui ouvre la messagerie de
+    l'utilisateur avec l'objet et le corps remplis (documents et liens) ;
+    l'application n'envoie aucun courriel (pas de serveur de mail).
 - **Libellé d'un lot** (décision du 30/11) : le nom saisi par un catalogueur
   (« Renommer » sur la page du lot ; vide : retour au calcul), sinon le chemin
   S3 commun à ses dossiers (`MM/CRALMI_MRM/CRALMI`), sinon ses premiers

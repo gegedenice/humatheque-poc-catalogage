@@ -1,6 +1,6 @@
 {# Liste des documents d'un lot : filtres par catégorie et recherche (décision du 30/11).
    Remplacée seule par les filtres et la recherche ; le champ de recherche reste en dehors. #}
-{% from "_composants.html" import badge, vide, en_cours %}
+{% from "_composants.html" import badge, vide, en_cours, selecteur_catalogueur %}
 {% set pc = vue.indicateurs.par_categorie %}
 {% set termines = vue.indicateurs.termines %}
 {% set filtres = [("tous", "Tous", vue.indicateurs.documents - vue.indicateurs.en_cours),
@@ -21,6 +21,16 @@
   <nav class="flex flex-wrap items-center gap-2" aria-label="Filtres">
     {% for code, libelle, n in filtres %}{{ lien_filtre(code, libelle, n) }}{% endfor %}
   </nav>
+  {% if catalogueurs %}
+  <nav class="flex flex-wrap items-center gap-2 pl-1" aria-label="Assignation">
+    <span class="text-xs text-sourdine">Assignés à :</span>
+    {% for c in catalogueurs %}
+    <a class="filtre h-7 px-2.5 text-xs {% if vue.assigne == c.nom %}filtre-actif{% endif %}"
+       href="/lots/{{ vue.lot.id }}?filtre={{ vue.filtre }}&assigne={{ c.nom | urlencode }}"
+       hx-get="/lots/{{ vue.lot.id }}/documents?filtre={{ vue.filtre }}&assigne={{ '' if vue.assigne == c.nom else c.nom | urlencode }}" hx-include="#recherche-lot" hx-target="#liste-documents" hx-swap="outerHTML">{% if vue.assigne == c.nom %}✓ {% endif %}{{ "moi" if c.nom == auteur else c.nom }}</a>
+    {% endfor %}
+  </nav>
+  {% endif %}
   {% if termines %}
   <nav class="flex flex-wrap items-center gap-2 pl-1" aria-label="Détail des terminés">
     <span class="text-xs text-sourdine">Terminés :</span>
@@ -28,13 +38,30 @@
   </nav>
   {% endif %}
 
+  {% set assignables = vue.file | selectattr("categorie", "in", ["a_reprendre", "incident"]) | list %}
+  {% if assignables and catalogueurs %}
+  {# Assignation (décision du 01/12) : cocher les documents, choisir le catalogueur #}
+  <form id="form-assigner" method="post" action="/lots/{{ vue.lot.id }}/assigner" hx-boost="false"
+        class="flex flex-wrap items-center gap-2 rounded-2xl bg-tonal px-3 py-2 text-sm">
+    <input type="hidden" name="retour" value="/lots/{{ vue.lot.id }}?filtre={{ vue.filtre }}{% if vue.q %}&q={{ vue.q | urlencode }}{% endif %}">
+    <span class="text-sourdine">Assigner les documents cochés à</span>
+    <select class="champ champ-sm w-44" name="a" aria-label="Assigner à">
+      {% for c in catalogueurs %}<option value="{{ c.nom }}">{{ c.nom }}</option>{% endfor %}
+      <option value="">personne (retirer l'assignation)</option>
+    </select>
+    <span class="text-sourdine">par</span> {{ selecteur_catalogueur(auteur, catalogueurs, "champ champ-sm w-40") }}
+    <button class="btn-principal btn-sm">Assigner</button>
+  </form>
+  {% endif %}
   {% if vue.file %}
   {% if vue.q %}<p class="text-xs text-sourdine">{{ vue.file | length }} document(s) sur {{ vue.total_filtre }} pour « {{ vue.q }} »</p>{% endif %}
   <div class="defilant"><table class="tableau min-w-[640px]">
-    <thead><tr><th>Document</th><th>Issue</th><th>Étape</th><th>Motif</th><th><span class="sr-only">Action</span></th></tr></thead>
+    <thead><tr>{% if assignables and catalogueurs %}<th class="w-8"><input type="checkbox" class="accent-primaire" aria-label="Tout cocher"
+      onclick="document.querySelectorAll('input[form=form-assigner][name=dossiers]').forEach(c => c.checked = this.checked)"></th>{% endif %}<th>Document</th><th>Issue</th><th>Étape</th><th>Motif</th><th><span class="sr-only">Action</span></th></tr></thead>
     <tbody>
     {% for l in vue.file %}
       <tr>
+        {% if assignables and catalogueurs %}<td>{% if l.categorie in ("a_reprendre", "incident") %}<input type="checkbox" class="accent-primaire" form="form-assigner" name="dossiers" value="{{ l.dossier_id }}" aria-label="Sélectionner {{ l.titre or l.document_id }}">{% endif %}</td>{% endif %}
         <td>{% if l.titre %}<span class="block font-semibold">{{ l.titre | truncate(70) }}</span>{% endif %}
           {% if l.auteur %}<span class="block text-xs text-sourdine">{{ l.auteur | truncate(60) }}</span>{% endif %}
           <span class="font-mono text-xs text-sourdine break-all">{{ l.document_id }}</span></td>
@@ -42,6 +69,7 @@
           {% if l.categorie in couleurs %}<span class="puce {{ couleurs[l.categorie] }}">{{ {"creee": "Notice créée", "convertie": "Notice convertie", "existante": "Notice existante", "hors_outil": "Hors outil"}[l.categorie] }}</span>
           {% else %}{{ badge(l.routage) }}{% endif %}
           {% if l.nb_exceptions %}<span class="text-xs text-decision">{{ l.nb_exceptions }} point(s) à valider</span>{% endif %}
+          {% if l.assigne and l.categorie in ("a_reprendre", "incident") %}<span class="puce bg-primaire-clair text-primaire-fonce text-xs">→ {{ l.assigne }}</span>{% endif %}
           {% if l.repris and l.categorie in couleurs %}<span class="text-xs text-sourdine">repris par un catalogueur</span>{% endif %}</span></td>
         <td class="whitespace-nowrap">{{ l.etape_libelle or "" }}</td>
         <td class="text-sourdine">{{ l.motif or "" }}</td>
