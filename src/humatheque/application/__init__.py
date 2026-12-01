@@ -24,6 +24,7 @@ from humatheque.application.vues import (
     LigneException, LigneJournal, Reglable, ResumeLot, VueApercu, VueBucket, VueDossier, VueLot, VueLots, VueNotice, resume_version,
 )
 from humatheque import issues
+from humatheque.application.catalogueurs import Catalogueurs
 from humatheque.application.alertes import regrouper
 from humatheque.conversion import depuis_iso, vers_iso
 from humatheque.config import charger_yaml
@@ -184,7 +185,7 @@ def parcours(d) -> list[dict]:
             if e.type == "decision" and isinstance(e.detail, dict) and "chemin" in e.detail and "etape" in e.detail]
 
 
-class Application(Administration, AdministrationRegles, Studio, Prompts):
+class Application(Administration, AdministrationRegles, Studio, Prompts, Catalogueurs):
     def __init__(self, store: Store | None = None, reglages: Reglages | None = None,
                  fabrique: FabriqueServices | None = None, executeur: Executor | None = None,
                  regles: Regles | None = None, depot: "ingestion.Depot | None | bool" = True) -> None:
@@ -423,7 +424,7 @@ class Application(Administration, AdministrationRegles, Studio, Prompts):
                        archivables=0 if etat == "archives" else
                        sum(1 for r in resumes if not r.en_cours and not r.indicateurs.en_attente))
 
-    def vue_lot(self, lot_id: str, filtre: str = "tous", q: str = "") -> VueLot:
+    def vue_lot(self, lot_id: str, filtre: str = "tous", q: str = "", assigne: str = "") -> VueLot:
         """Un lot : indicateurs, et la liste de ses documents filtrée par catégorie
         (FILTRES) et par recherche ; à reprendre d'abord, puis incidents, puis terminés."""
         lot = self.store.lot(lot_id)
@@ -438,6 +439,8 @@ class Application(Administration, AdministrationRegles, Studio, Prompts):
             c = categorie(ligne.etat, d)
             if c == "en_cours" or (FILTRES[filtre] and c not in FILTRES[filtre]):
                 continue
+            if assigne and not (d.assignation and d.assignation.a == assigne):
+                continue
             total += 1
             if not correspond(q, d):
                 continue
@@ -451,11 +454,11 @@ class Application(Administration, AdministrationRegles, Studio, Prompts):
                 etape=etape, etape_libelle=LIBELLES_ETAPES.get(etape or "", etape), motif=motif,
                 routage=d.routage or issues.TERMINE, traite=d.cloture is not None,
                 repris=any(e.type == "resolution" for e in d.journal), nb_exceptions=len(ouvertes),
-                categorie=c, auteur=_auteur(d)))
+                categorie=c, auteur=_auteur(d), assigne=d.assignation.a if d.assignation else None))
         file.sort(key=lambda l: ordre[l.categorie])
         return VueLot(lot=lot, indicateurs=self._indicateurs(dossiers), en_cours=lot.termine_le is None,
                       filtre=filtre, file=file, journal=self._journal_lot(lot, dossiers),
-                      etapes=self._avancement(dossiers), q=q.strip(), total_filtre=total,
+                      etapes=self._avancement(dossiers), q=q.strip(), total_filtre=total, assigne=assigne,
                       libelle=libelle_lot(lot, [d.document.id for _, d in dossiers]))
 
     def notice_idref(self, ppn: str):

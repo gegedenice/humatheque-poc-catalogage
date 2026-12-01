@@ -1,8 +1,9 @@
+{% from "_composants.html" import selecteur_catalogueur %}
 {# Actions de reprise (SPEC §9.3), dans la carte « Bilan » du dossier ;
    chaque action est journalisée (qui / quand / quoi). #}
 {% set d = vue.dossier %}
 {% macro champ_auteur() -%}
-  <label class="text-xs text-sourdine flex items-center gap-2">Catalogueur <input class="champ champ-sm w-40" name="auteur" value="{{ auteur }}" required></label>
+  <label class="text-xs text-sourdine flex items-center gap-2">Catalogueur {{ selecteur_catalogueur(auteur, catalogueurs, "champ champ-sm w-40") }}</label>
 {%- endmacro %}
 {% set ouvertes = d.exceptions | rejectattr("resolue") | list %}
 {# Faux positif proposé seulement quand le document est à reprendre : une notice

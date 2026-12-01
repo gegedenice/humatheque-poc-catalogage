@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_composants.html" import selecteur_catalogueur %}
 {% from "_composants.html" import vide, en_cours %}
 {% from "_reglages.html" import champs_reglables %}
 {% block titre %}Administration{% endblock %}
@@ -109,10 +110,36 @@
   {# Barre d'enregistrement toujours visible (retour du 11/11 : bouton trop bas, oublié). #}
   <div class="basis-full sticky bottom-3 z-30 flex flex-wrap items-center justify-end gap-3 bg-carte rounded-full shadow-lg border border-filet px-5 py-3">
     <span data-indicateur-modifs hidden class="mr-auto text-sm font-medium text-decision-fonce">● Modifications non enregistrées</span>
-    <label class="text-sm text-sourdine flex items-center gap-2.5">Catalogueur <input class="champ champ-sm w-44 rounded-full" name="auteur" value="{{ auteur }}" required></label>
+    <label class="text-sm text-sourdine flex items-center gap-2.5">Catalogueur {{ selecteur_catalogueur(auteur, catalogueurs, "champ champ-sm w-44 rounded-full") }}</label>
     <button class="btn-principal btn-grand">Enregistrer les réglages</button>
   </div>
 </form>
+
+{# Catalogueurs (décision du 01/12) : sélecteur « Catalogueur » de toutes les pages et
+   assignation des documents à reprendre. Enregistrés dans la base, jamais dans git. #}
+<section class="carte mt-6 flex flex-col gap-3" id="catalogueurs">
+  <div><h2 class="mb-1">Catalogueurs</h2>
+    <p class="text-[13px] text-sourdine">Proposés dans le sélecteur « Catalogueur » de toutes les pages et pour l'assignation des documents à reprendre. L'adresse sert au lien « Prévenir par mail » (votre messagerie s'ouvre, rien n'est envoyé par l'application).</p></div>
+  <form method="post" action="/admin/catalogueurs" class="flex flex-col gap-2">
+    <div class="grid grid-cols-[minmax(10rem,1fr)_minmax(14rem,1.5fr)_auto] gap-2 items-center max-w-3xl">
+      <span class="etiquette mb-0">Nom</span><span class="etiquette mb-0">Adresse électronique</span><span class="etiquette mb-0">Retirer</span>
+      {% for c in catalogueurs %}
+      <input class="champ champ-sm" name="c.{{ loop.index0 }}.nom" value="{{ c.nom }}" aria-label="Nom">
+      <input class="champ champ-sm" type="email" name="c.{{ loop.index0 }}.email" value="{{ c.email }}" aria-label="Adresse de {{ c.nom }}">
+      <input type="checkbox" class="accent-sortie justify-self-center" name="c.{{ loop.index0 }}.retirer" value="1" aria-label="Retirer {{ c.nom }}">
+      {% endfor %}
+      {% for i in range(catalogueurs | length, catalogueurs | length + 2) %}
+      <input class="champ champ-sm" name="c.{{ i }}.nom" placeholder="Prénom Nom" aria-label="Nouveau catalogueur : nom">
+      <input class="champ champ-sm" type="email" name="c.{{ i }}.email" placeholder="prenom.nom@exemple.fr" aria-label="Nouveau catalogueur : adresse">
+      <span></span>
+      {% endfor %}
+    </div>
+    <div class="flex flex-wrap items-center gap-3">
+      <label class="text-sm text-sourdine flex items-center gap-2">Catalogueur {{ selecteur_catalogueur(auteur, catalogueurs, "champ champ-sm w-44 rounded-full") }}</label>
+      <button class="btn-principal btn-sm">Enregistrer les catalogueurs</button>
+    </div>
+  </form>
+</section>
 
 <section class="carte mt-6 flex flex-wrap gap-6 items-start">
   <div class="flex-[1_1_320px] flex flex-col gap-3">

@@ -1,6 +1,6 @@
 {# Carte « Bilan » (décision du 11/11), au-dessus des onglets : où en est le document,
    pourquoi, sur quelles pièces, quoi faire. Les actions de reprise sont ici. #}
-{% from "_composants.html" import badge, en_cours, lien_ppn %}
+{% from "_composants.html" import badge, en_cours, lien_ppn, selecteur_catalogueur %}
 {% from "_macros_services.html" import table_alma, table_sudoc, ligne_provenance %}
 {% set d = vue.dossier %}
 {% set b = vue.bilan %}
@@ -54,6 +54,24 @@
 
   {% if d.notice or d.notice_convertie %}
   <p class="text-sm"><button type="button" class="text-primaire font-medium hover:underline" data-ouvrir-onglet="onglet-notice">Voir la notice{% if b.nb_alertes %} et ses alertes{% endif %} ›</button></p>
+  {% endif %}
+
+  {# ---------------------------------------------------------- assignation (01/12) #}
+  {% if catalogueurs and d.routage in ("à reprendre", "incident") and not d.cloture %}
+  {% set asg = d.assignation %}
+  <div class="flex flex-wrap items-center gap-2 rounded-2xl bg-tonal px-3 py-2 text-sm">
+    {% if asg %}<span>Assigné à <strong>{{ asg.a }}</strong> <span class="text-xs text-sourdine">par {{ asg.par }}, le {{ asg.le | date("%d/%m %H:%M") }}</span></span>
+      {% if lien_prevenir %}<a class="btn-tonal btn-sm" href="{{ lien_prevenir }}" hx-boost="false">Prévenir par mail</a>{% endif %}
+    {% else %}<span class="text-sourdine">Non assigné.</span>{% endif %}
+    <form method="post" action="/dossiers/{{ d.id }}/assigner" class="flex flex-wrap items-center gap-2 ml-auto">
+      <select class="champ champ-sm w-40" name="a" aria-label="Assigner à">
+        {% for c in catalogueurs %}<option value="{{ c.nom }}" {% if asg and asg.a == c.nom %}selected{% endif %}>{{ c.nom }}</option>{% endfor %}
+        {% if asg %}<option value="">personne</option>{% endif %}
+      </select>
+      {{ selecteur_catalogueur(auteur, catalogueurs, "champ champ-sm w-36") }}
+      <button class="btn btn-sm">{{ "Réassigner" if asg else "Assigner" }}</button>
+    </form>
+  </div>
   {% endif %}
 
   {# ---------------------------------------------------------- actions #}

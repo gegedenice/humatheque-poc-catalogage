@@ -1,3 +1,4 @@
+{% from "_composants.html" import selecteur_catalogueur %}
 {# Versions de la notice et régénération en attente (SPEC §9.2). #}
 {% if notice.proposition %}{% set p = notice.proposition %}
 <div class="carte-alerte p-4">
@@ -5,7 +6,7 @@
   <p class="text-xs text-sourdine">Une résolution a régénéré la notice alors qu'une version éditée existe : l'édition n'a pas été écrasée. Différences avec la version courante :</p>
   <pre class="code mt-2 max-h-60">{{ p.diff }}</pre>
   <form method="post" action="/dossiers/{{ dossier_id }}/propositions/{{ p.numero }}" class="flex flex-wrap items-center gap-2 mt-2">
-    <label class="text-xs text-sourdine flex items-center gap-2">Catalogueur <input class="champ champ-sm w-36" name="auteur" value="{{ auteur }}" required></label>
+    <label class="text-xs text-sourdine flex items-center gap-2">Catalogueur {{ selecteur_catalogueur(auteur, catalogueurs, "champ champ-sm w-36") }}</label>
     <button class="btn-principal btn-sm" name="choix" value="reporter">Reporter (nouvelle version)</button>
     <button class="btn-discret btn-sm" name="choix" value="ignorer">Ignorer</button>
   </form>

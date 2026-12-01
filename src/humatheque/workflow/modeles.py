@@ -115,6 +115,14 @@ class Cloture(BaseModel):
     commentaire: str
 
 
+class Assignation(BaseModel):
+    """Document à reprendre confié à un catalogueur (décision du 01/12)."""
+
+    a: str = Field(description="nom du catalogueur (liste de l'administration)")
+    par: str
+    le: datetime = Field(default_factory=maintenant)
+
+
 class Document(BaseModel):
     id: str
     type_document: str  # these | memoire
@@ -161,6 +169,7 @@ class Dossier(BaseModel):
     motif_arret: str | None = None
     etape_arret: str | None = None
     cloture: Cloture | None = None
+    assignation: Assignation | None = None
 
     _norm_routage = field_validator("routage", mode="before")(classmethod(lambda cls, v: _issue(v)))
 

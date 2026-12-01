@@ -47,7 +47,20 @@
         {% block entete %}{% endblock %}
       </div>
       {% block entete_droite %}{% endblock %}
-      {% if auteur %}
+      {% if catalogueurs %}
+      {# Catalogueur courant (décision du 01/12) : choisi dans la liste de l'administration,
+         mémorisé dans le navigateur, il pré-remplit tous les sélecteurs « Catalogueur ». #}
+      {% set initiales = (auteur.split() | map("first") | join)[:2] if auteur else "?" %}
+      <form method="post" action="/catalogueur" hx-boost="false" class="flex items-center gap-2.5 text-sm text-sourdine" title="Catalogueur courant">
+        <span class="w-10 h-10 rounded-full bg-[#ffddb8] text-[#5b3b00] flex items-center justify-center font-semibold uppercase">{{ initiales }}</span>
+        <input type="hidden" name="retour" value="{{ request.url.path }}{% if request.url.query %}?{{ request.url.query }}{% endif %}">
+        <select class="champ champ-sm rounded-full w-48" name="auteur" aria-label="Catalogueur courant" onchange="this.form.submit()">
+          <option value="" {% if not auteur %}selected{% endif %}>Qui êtes-vous ?</option>
+          {% for c in catalogueurs %}<option value="{{ c.nom }}" {% if c.nom == auteur %}selected{% endif %}>{{ c.nom }}</option>{% endfor %}
+        </select>
+        <noscript><button class="btn btn-sm">OK</button></noscript>
+      </form>
+      {% elif auteur %}
       <span class="flex items-center gap-2.5 text-sm text-sourdine" title="Catalogueur (dernier nom saisi)">
         <span class="w-10 h-10 rounded-full bg-[#ffddb8] text-[#5b3b00] flex items-center justify-center font-semibold uppercase">{{ auteur[:2] }}</span>{{ auteur }}</span>
       {% endif %}
