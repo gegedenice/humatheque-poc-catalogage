@@ -262,6 +262,7 @@ class VueBucket(BaseModel):
     prefixe: str | None = None
     erreur: str | None = None
     dossiers: list[DossierBucket] = Field(default_factory=list)
+    buckets: list[str] = Field(default_factory=list, description="buckets du projet (choix du balayage)")
 
 
 class ResultatRecherche(BaseModel):

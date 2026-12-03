@@ -73,6 +73,8 @@ class Services:
     def lire_s3(self, u: str) -> bytes:
         from humatheque.ingestion import cle_depuis_uri
 
+        if hasattr(self.depot, "lire_uri"):  # plusieurs buckets (décision du 04/12)
+            return self.depot.lire_uri(u)
         return self.depot.lire(cle_depuis_uri(u, self.depot.bucket))
 
 

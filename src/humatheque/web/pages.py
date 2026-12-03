@@ -395,18 +395,18 @@ def fichier(request: Request, chemin: str):
 
 # ---------------------------------------------------------------- stockage S3 (SPEC §3.1)
 @routeur.post("/minio/balayer")
-def balayer(request: Request):
-    """Liste les dossiers du bucket et leur dernier statut (balayage journalisé)."""
+def balayer(request: Request, bucket: Annotated[str, Form()] = ""):
+    """Liste les dossiers d'un bucket du projet et leur dernier statut (balayage journalisé)."""
     a = _app(request)
-    return _rendre(request, "_minio.html", vue=a.balayer("manuel"), fournisseurs=a.accueil().fournisseurs,
+    return _rendre(request, "_minio.html", vue=a.balayer("manuel", bucket or None), fournisseurs=a.accueil().fournisseurs,
                    reglables=a.reglables())
 
 
 @routeur.post("/minio/lancer")
 async def lancer_selection(request: Request, dossiers: Annotated[list[str] | None, Form()] = None,
-                           fournisseur: Annotated[str, Form()] = ""):
+                           fournisseur: Annotated[str, Form()] = "", bucket: Annotated[str, Form()] = ""):
     lot = _app(request).lancer_selection(dossiers or [], fournisseur or None,
-                                         reglages=await _reglages_formulaire(request))
+                                         reglages=await _reglages_formulaire(request), bucket=bucket or None)
     if request.headers.get("HX-Request"):
         r = Response(status_code=204)
         r.headers["HX-Redirect"] = f"/lots/{lot.id}"
@@ -444,6 +444,8 @@ def administration(request: Request):
     a = _app(request)
     return _rendre(request, "admin.html", reglages=a.reglages_admin(), reglables=a.reglables(),
                    inference=a.inference_services(),
+                   buckets_projet=a.buckets_projet(), bucket_affiche=a.bucket_affiche(),
+                   buckets_accessibles=a.buckets_accessibles(),
                    fournisseurs=a.accueil().fournisseurs, vlm=a.fournisseurs_vlm(), etat=request.app.state.planificateur.etat(),
                    s3=a.depot is not None, base=str(request.base_url).rstrip("/"),
                    mot_de_passe=bool(a.reglages.mot_de_passe.get_secret_value()))
@@ -533,6 +535,16 @@ def endpoint_hf_reveiller(request: Request):
 @routeur.get("/admin/sante")
 def sante(request: Request):
     return _rendre(request, "_sante.html", sante=_app(request).sante())
+
+
+@routeur.post("/admin/buckets")
+async def buckets(request: Request):
+    """Buckets du projet (cases bucket.<nom>, préfixe.<nom>) et bucket affiché par défaut."""
+    f = await request.form()
+    choisis = [{"bucket": str(v), "prefixe": str(f.get(f"prefixe.{v}") or "")} for v in f.getlist("bucket")]
+    auteur = _auteur(str(f.get("auteur") or ""))
+    _app(request).enregistrer_buckets(choisis, str(f.get("actif") or ""), auteur)
+    return _rediriger("/admin#buckets", auteur)
 
 
 @routeur.post("/admin/catalogueurs")

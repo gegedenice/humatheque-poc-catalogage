@@ -336,7 +336,7 @@ class Application(Administration, AdministrationRegles, Studio, Prompts, Catalog
             services = self.fabrique(self.regles, vlm)
             # Le dépôt qui a constitué les documents est celui qui lit leurs images.
             if self.depot is not None:
-                services.depot = self.depot
+                services.depot = ingestion.LecteurBuckets(self.depot)  # tous les buckets du projet
             services.reglages_lot = (lot.parametres if lot else {}).get("services") or {}
             Workflow(services).executer(d, depuis)
         except Exception as e:  # garde-fou : un dossier ne reste jamais « en cours »
@@ -893,27 +893,85 @@ class Application(Administration, AdministrationRegles, Studio, Prompts, Catalog
         return self.vue_notice(dossier_id)
 
     # ============================================================ ingestion S3 et dossiers (SPEC §3.1)
-    def _depot(self) -> "ingestion.Depot":
+    # Buckets du projet (décision du 04/12) : choisis dans l'administration parmi ceux du
+    # serveur MinIO de `.env` (mêmes accès). Le bucket de `.env` est le bucket d'origine :
+    # ses documents gardent leur identifiant ; ceux des autres sont préfixés « bucket/préfixe ».
+    def buckets_projet(self) -> list[dict[str, str]]:
+        enregistre = self.store.reglage_admin("buckets")
+        if enregistre and enregistre[0].get("buckets"):
+            return enregistre[0]["buckets"]
+        return [{"bucket": self.depot.bucket, "prefixe": self.depot.prefixe}] if self.depot is not None else []
+
+    def bucket_affiche(self) -> str | None:
+        enregistre = self.store.reglage_admin("buckets")
+        noms = [b["bucket"] for b in self.buckets_projet()]
+        actif = enregistre[0].get("actif") if enregistre else None
+        return actif if actif in noms else (noms[0] if noms else None)
+
+    def buckets_accessibles(self) -> list[str]:
+        """Buckets du serveur MinIO (liste vide si injoignable ou non configuré)."""
+        if self.depot is None:
+            return []
+        try:
+            return self.depot.buckets() if hasattr(self.depot, "buckets") else [self.depot.bucket]
+        except ingestion.DepotIndisponible:
+            return []
+
+    def enregistrer_buckets(self, buckets: list[dict[str, str]], actif: str, auteur: str) -> list[dict[str, str]]:
+        if not auteur.strip():
+            raise ActionImpossible("Indiquez votre nom pour journaliser la modification.")
+        propres = [{"bucket": b["bucket"].strip(), "prefixe": (b.get("prefixe") or "").strip()}
+                   for b in buckets if (b.get("bucket") or "").strip()]
+        if not propres:
+            raise ActionImpossible("choisir au moins un bucket")
+        accessibles = self.buckets_accessibles()
+        inconnus = [b["bucket"] for b in propres if accessibles and b["bucket"] not in accessibles]
+        if inconnus:
+            raise ActionImpossible(f"bucket(s) inaccessible(s) : {', '.join(inconnus)}")
+        for b in propres:  # préfixe : dossier, terminé par « / »
+            if b["prefixe"] and not b["prefixe"].endswith("/"):
+                b["prefixe"] += "/"
+        noms = [b["bucket"] for b in propres]
+        self.store.ecrire_reglage_admin("buckets", {"buckets": propres, "actif": actif if actif in noms else noms[0]},
+                                        auteur.strip())
+        return propres
+
+    def _depot(self, bucket: str | None = None) -> "ingestion.Depot":
         if self.depot is None:
             raise ActionImpossible("Stockage S3 non configuré : renseignez MINIO_ENDPOINT, MINIO_BUCKET, "
                                    "MINIO_ACCESS_KEY et MINIO_SECRET_KEY dans .env.")
-        return self.depot
+        nom = bucket or self.bucket_affiche()
+        conf = next((b for b in self.buckets_projet() if b["bucket"] == nom), None)
+        if conf is None:
+            raise ActionImpossible(f"bucket « {nom} » absent des buckets du projet (administration)")
+        if (conf["bucket"], conf["prefixe"]) == (self.depot.bucket, self.depot.prefixe):
+            return self.depot
+        if not hasattr(self.depot, "autre"):
+            raise ActionImpossible(f"bucket « {nom} » non lisible")
+        return self.depot.autre(conf["bucket"], conf["prefixe"])
 
-    def _documents_du_depot(self) -> list[ingestion.DocumentDetecte]:
+    def _documents_du_depot(self, bucket: str | None = None) -> list[ingestion.DocumentDetecte]:
+        depot = self._depot(bucket)
         try:
-            return ingestion.documents_du_depot(self._depot())
+            documents = ingestion.documents_du_depot(depot)
         except ingestion.DepotIndisponible as e:
             raise ActionImpossible(f"Stockage S3 injoignable : {e}") from e
+        if depot is not self.depot:  # hors bucket d'origine : identifiant préfixé, sans collision
+            documents = [d.model_copy(update={"id": f"{depot.bucket}/{depot.prefixe}{d.id}"}) for d in documents]
+        return documents
 
-    def balayer(self, declencheur: str = "manuel") -> VueBucket:
-        """Liste les dossiers du bucket avec leur dernier statut ; le balayage est journalisé (ING-T-003)."""
+    def balayer(self, declencheur: str = "manuel", bucket: str | None = None) -> VueBucket:
+        """Liste les dossiers d'un bucket du projet avec leur dernier statut ; le balayage est
+        journalisé (ING-T-003)."""
         if self.depot is None:
             return VueBucket(configure=False)
+        buckets = [b["bucket"] for b in self.buckets_projet()]
         try:
-            documents = self._documents_du_depot()
+            depot = self._depot(bucket)
+            documents = self._documents_du_depot(depot.bucket)
         except ActionImpossible as e:
-            self.store.noter_ingestion("balayage", declencheur, [], {"erreur": str(e)})
-            return VueBucket(configure=True, bucket=self.depot.bucket, prefixe=self.depot.prefixe, erreur=str(e))
+            self.store.noter_ingestion("balayage", declencheur, [], {"erreur": str(e), "bucket": bucket})
+            return VueBucket(configure=True, bucket=bucket or self.bucket_affiche(), erreur=str(e), buckets=buckets)
         derniers = self.store.derniers_par_document()
         lignes = []
         for doc in documents:
@@ -933,15 +991,16 @@ class Application(Administration, AdministrationRegles, Studio, Prompts, Catalog
         # du dernier balayage reste visible dans l'administration (planificateur).
         if nouveaux or declencheur == "manuel":
             self.store.noter_ingestion("balayage", declencheur, [l.document.id for l in lignes],
-                                       {"documents": len(lignes), "nouveaux": len(nouveaux)})
-        return VueBucket(configure=True, bucket=self.depot.bucket, prefixe=self.depot.prefixe, dossiers=lignes)
+                                       {"documents": len(lignes), "nouveaux": len(nouveaux), "bucket": depot.bucket})
+        return VueBucket(configure=True, bucket=depot.bucket, prefixe=depot.prefixe, dossiers=lignes, buckets=buckets)
 
     def lancer_selection(self, identifiants: list[str], fournisseur: str | None = None,
-                         declencheur: str = "manuel", reglages: dict[str, dict[str, Any]] | None = None) -> Lot:
+                         declencheur: str = "manuel", reglages: dict[str, dict[str, Any]] | None = None,
+                         bucket: str | None = None) -> Lot:
         """Traite une sélection de dossiers du bucket (ING-F-005) ; le type vient du dossier TH / MM."""
         if not identifiants:
             raise ActionImpossible("aucun dossier sélectionné")
-        par_id = {d.id: d for d in self._documents_du_depot()}
+        par_id = {d.id: d for d in self._documents_du_depot(bucket)}
         inconnus = [i for i in identifiants if i not in par_id]
         if inconnus:
             raise ActionImpossible(f"dossier(s) absent(s) du bucket : {', '.join(inconnus)}")
@@ -951,11 +1010,14 @@ class Application(Administration, AdministrationRegles, Studio, Prompts, Catalog
         """Nouveaux dossiers (absents de l'historique) → un lot. Prévu pour le balayage
         périodique, la planification et les évènements S3 (ING-F-003, ING-F-004), qui ne
         sont pas activés tant que l'arbitrage n'est pas rendu (INGESTION_AUTO=false)."""
-        vue = self.balayer(declencheur)
-        if vue.erreur:
-            raise ActionImpossible(vue.erreur)
-        # Un dossier de type inconnu n'est pas traité automatiquement (il reste signalé)
-        nouveaux = [l.document for l in vue.dossiers if l.nouveau and l.document.type_document]
+        # Tous les buckets du projet (décision du 04/12)
+        nouveaux = []
+        for b in self.buckets_projet():
+            vue = self.balayer(declencheur, b["bucket"])
+            if vue.erreur:
+                raise ActionImpossible(vue.erreur)
+            # Un dossier de type inconnu n'est pas traité automatiquement (il reste signalé)
+            nouveaux += [l.document for l in vue.dossiers if l.nouveau and l.document.type_document]
         if not nouveaux:
             return None
         admin = self.reglages_admin()
@@ -999,9 +1061,10 @@ class Application(Administration, AdministrationRegles, Studio, Prompts, Catalog
         """Image du bucket relayée à l'interface (contenu, type MIME)."""
         import mimetypes
 
-        depot = self._depot()
+        if self.depot is None:
+            raise Introuvable("stockage S3 non configuré")
         try:
-            contenu = depot.lire(ingestion.cle_depuis_uri(u, depot.bucket))
+            contenu = ingestion.LecteurBuckets(self.depot).lire_uri(u)
         except ingestion.DepotIndisponible as e:
             raise Introuvable(str(e)) from e
         return contenu, mimetypes.guess_type(u)[0] or "application/octet-stream"

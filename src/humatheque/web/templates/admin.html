@@ -115,6 +115,31 @@
   </div>
 </form>
 
+{# Buckets S3 du projet (décision du 04/12) : même serveur et mêmes accès que .env #}
+{% if s3 %}
+{% set choisis = {} %}{% for b in buckets_projet %}{% set _ = choisis.update({b.bucket: b.prefixe}) %}{% endfor %}
+<section class="carte mt-6 flex flex-col gap-3" id="buckets">
+  <div><h2 class="mb-1">Buckets S3</h2>
+    <p class="text-[13px] text-sourdine">Buckets du serveur MinIO de <span class="font-mono">.env</span> dans lesquels le projet travaille : balayage sur l'accueil et balayages automatiques (tous les buckets cochés). Le préfixe limite le balayage à un dossier du bucket.</p></div>
+  <form method="post" action="/admin/buckets" class="flex flex-col gap-2">
+    <div class="grid grid-cols-[auto_minmax(10rem,1fr)_minmax(10rem,1fr)_auto] gap-x-3 gap-y-2 items-center max-w-3xl">
+      <span class="etiquette mb-0">Utiliser</span><span class="etiquette mb-0">Bucket</span><span class="etiquette mb-0">Préfixe</span><span class="etiquette mb-0">Affiché</span>
+      {% for nom in (buckets_accessibles or (buckets_projet | map(attribute="bucket") | list)) %}
+      <input type="checkbox" class="accent-primaire" name="bucket" value="{{ nom }}" {% if nom in choisis %}checked{% endif %} aria-label="Utiliser {{ nom }}">
+      <span class="font-mono text-sm">{{ nom }}</span>
+      <input class="champ champ-sm font-mono" name="prefixe.{{ nom }}" value="{{ choisis.get(nom, '') }}" placeholder="(tout le bucket)" aria-label="Préfixe de {{ nom }}">
+      <input type="radio" class="accent-primaire justify-self-center" name="actif" value="{{ nom }}" {% if nom == bucket_affiche %}checked{% endif %} aria-label="Afficher {{ nom }} par défaut">
+      {% endfor %}
+    </div>
+    {% if not buckets_accessibles %}<p class="text-xs text-decision-fonce">Liste des buckets du serveur indisponible : seuls les buckets déjà choisis sont proposés.</p>{% endif %}
+    <div class="flex flex-wrap items-center gap-3">
+      <label class="text-sm text-sourdine flex items-center gap-2">Catalogueur {{ selecteur_catalogueur(auteur, catalogueurs, "champ champ-sm w-44 rounded-full") }}</label>
+      <button class="btn-principal btn-sm">Enregistrer les buckets</button>
+    </div>
+  </form>
+</section>
+{% endif %}
+
 {# Catalogueurs (décision du 01/12) : sélecteur « Catalogueur » de toutes les pages et
    assignation des documents à reprendre. Enregistrés dans la base, jamais dans git. #}
 <section class="carte mt-6 flex flex-col gap-3" id="catalogueurs">

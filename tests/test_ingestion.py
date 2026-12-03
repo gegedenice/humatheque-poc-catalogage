@@ -117,8 +117,8 @@ def test_balayage_selection_et_historique(app):  # ING-F-005, ING-F-006, ING-T-0
     statuts = {l.document.id: (l.nouveau, l.routage) for l in v.dossiers}
     assert statuts == {"MM/MM-01": (False, "terminé"), "TH/TH-01": (False, "terminé"), "TH/TH-02": (False, "à reprendre")}
     types = [(i.type, i.resultat) for i in app.historique().ingestions]
-    assert ("balayage", {"documents": 3, "nouveaux": 0}) in types
-    assert ("balayage", {"documents": 3, "nouveaux": 3}) in types
+    assert ("balayage", {"documents": 3, "nouveaux": 0, "bucket": "images"}) in types
+    assert ("balayage", {"documents": 3, "nouveaux": 3, "bucket": "images"}) in types
     assert any(t == "traitement" for t, _ in types)
 
 
@@ -238,3 +238,64 @@ def test_depot_de_l_application_prioritaire(app):
     (ligne,) = app.store.lignes_du_lot(lot.id)
     assert app.vue_dossier(ligne.id).dossier.routage == "terminé"
     assert app.depot.lectures and not autre.lectures
+
+
+# ---------------------------------------------------------------- plusieurs buckets (04/12)
+class ServeurSimule(BucketSimule):
+    """Bucket d'origine d'un serveur MinIO simulé qui en héberge d'autres (mêmes accès)."""
+
+    def __init__(self, autres: dict[str, dict[str, bytes]], **kw):
+        page = sim.png()
+        super().__init__({"poc/TH/TH-01/001.jpg": page}, **kw)
+        self.autres = {"images": self, **{n: BucketSimule(o, bucket=n, prefixe="") for n, o in autres.items()}}
+
+    def buckets(self):
+        return sorted(self.autres)
+
+    def autre(self, bucket, prefixe):
+        b = self.autres[bucket]
+        return BucketSimule(b.objets, bucket=bucket, prefixe=prefixe)
+
+
+@respx.mock
+def test_plusieurs_buckets(app):
+    page = sim.png()
+    app.depot = ServeurSimule({"archives-mm": {"MM/MM-07/001.jpg": page, "MM/MM-08/001.jpg": page}})
+    # par défaut : le bucket de .env seul
+    assert app.buckets_projet() == [{"bucket": "images", "prefixe": "poc/"}] and app.bucket_affiche() == "images"
+    assert app.buckets_accessibles() == ["archives-mm", "images"]
+    with pytest.raises(ActionImpossible, match="inaccessible"):
+        app.enregistrer_buckets([{"bucket": "inconnu"}], "inconnu", "admin")
+    app.enregistrer_buckets([{"bucket": "images", "prefixe": "poc/"}, {"bucket": "archives-mm", "prefixe": ""}],
+                            "archives-mm", "admin")
+    assert app.bucket_affiche() == "archives-mm"
+    v = app.balayer("manuel")
+    assert v.bucket == "archives-mm" and v.buckets == ["images", "archives-mm"]
+    # identifiants préfixés hors bucket d'origine ; bucket d'origine inchangé
+    assert [l.document.id for l in v.dossiers] == ["archives-mm/MM/MM-07", "archives-mm/MM/MM-08"]
+    assert [l.document.id for l in app.balayer("manuel", "images").dossiers] == ["TH/TH-01"]
+    # traitement : images lues dans le bon bucket ; balayage automatique de tous les buckets
+    simuler()
+    lot = app.lancer_selection(["archives-mm/MM/MM-07"], bucket="archives-mm")
+    (ligne,) = app.store.lignes_du_lot(lot.id)
+    d = app.store.dossier(ligne.id)
+    assert d.document.type_document == "memoire" and d.document.images == ["s3://archives-mm/MM/MM-07/001.jpg"]
+    assert d.routage == "terminé"
+    contenu, mime = app.objet_s3("s3://archives-mm/MM/MM-07/001.jpg")
+    assert contenu == page and mime == "image/jpeg"
+    nouveau = app.traiter_nouveaux("periodique")
+    assert sorted(l.document_id for l in app.store.lignes_du_lot(nouveau.id)) == ["TH/TH-01", "archives-mm/MM/MM-08"]
+
+
+def test_buckets_en_administration(app):
+    from fastapi.testclient import TestClient
+    from humatheque.web import create_app
+
+    app.depot = ServeurSimule({"archives-mm": {}})
+    c = TestClient(create_app(app), follow_redirects=False)
+    page = c.get("/admin").text
+    assert 'id="buckets"' in page and 'value="archives-mm"' in page
+    r = c.post("/admin/buckets", data={"bucket": ["images", "archives-mm"], "prefixe.images": "poc",
+                                       "prefixe.archives-mm": "", "actif": "images", "auteur": "admin"})
+    assert r.status_code == 303 and app.buckets_projet()[0] == {"bucket": "images", "prefixe": "poc/"}
+    assert 'name="bucket"' in c.post("/minio/balayer", data={"bucket": "archives-mm"}).text

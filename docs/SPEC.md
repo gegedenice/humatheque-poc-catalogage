@@ -734,6 +734,15 @@ défaut sur la version générée.
   n'est possible que pour un lot archivé (confirmation) : dossiers, versions
   de notice et images téléversées sont effacés ; les dossiers S3 du lot
   redeviennent « nouveaux » au balayage suivant.
+- **Buckets S3 du projet** (décision du 04/12) : l'administration liste les
+  buckets du serveur MinIO de `.env` (mêmes accès) ; on y choisit les buckets
+  du projet, un préfixe par bucket et le bucket affiché par défaut. Le
+  balayage de l'accueil propose de changer de bucket ; les balayages
+  automatiques parcourent tous les buckets du projet. Le bucket de `.env` est
+  le bucket d'origine : ses documents gardent leur identifiant ; ceux des
+  autres buckets sont préfixés « bucket/préfixe » (pas de collision entre deux
+  buckets qui ont un dossier de même nom). Les images sont lues dans le bucket
+  indiqué par leur adresse `s3://bucket/…`.
 - **Catalogueurs et assignation** (décision du 01/12) :
   - liste des catalogueurs (nom, adresse électronique) gérée dans
     l'administration et enregistrée dans la base (`data/`, jamais dans git) ;
