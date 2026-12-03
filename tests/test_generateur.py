@@ -81,7 +81,7 @@ def test_notice_originale_complete(originale):
         "214 #1$d1998",
         "215 ##$a1 volume",
         "328 #0$bThèse de doctorat$cScience politique$eÉcole pratique des hautes études$d1998",
-        "608 ##$3027253139$aThèses et écrits académiques$2rameau",
+        "608 ##$3027253139$2rameau",  # règle du studio (30/11) : lien $3 seul
         "686 ##$a320$2TEF",
         "700 #1$3TEST00001$4070",
         "701 #1$3TEST00002$4727",

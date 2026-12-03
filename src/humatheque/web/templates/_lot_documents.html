@@ -44,12 +44,16 @@
   <form id="form-assigner" method="post" action="/lots/{{ vue.lot.id }}/assigner" hx-boost="false"
         class="flex flex-wrap items-center gap-2 rounded-2xl bg-tonal px-3 py-2 text-sm">
     <input type="hidden" name="retour" value="/lots/{{ vue.lot.id }}?filtre={{ vue.filtre }}{% if vue.q %}&q={{ vue.q | urlencode }}{% endif %}">
-    <span class="text-sourdine">Assigner les documents cochés à</span>
-    <select class="champ champ-sm w-44" name="a" aria-label="Assigner à">
-      {% for c in catalogueurs %}<option value="{{ c.nom }}">{{ c.nom }}</option>{% endfor %}
-      <option value="">personne (retirer l'assignation)</option>
-    </select>
-    <span class="text-sourdine">par</span> {{ selecteur_catalogueur(auteur, catalogueurs, "champ champ-sm w-40") }}
+    {# Sens de lecture (retour du 03/12) : « assigné par » → « assigné à » #}
+    <span class="font-medium text-encre">Documents cochés :</span>
+    <label class="flex items-center gap-2"><span class="text-xs font-semibold uppercase tracking-wide text-sourdine">Assigné par</span>
+      {{ selecteur_catalogueur(auteur, catalogueurs, "champ champ-sm w-44") }}</label>
+    <span aria-hidden="true" class="text-lg text-sourdine">→</span>
+    <label class="flex items-center gap-2"><span class="text-xs font-semibold uppercase tracking-wide text-sourdine">Assigné à</span>
+      <select class="champ champ-sm w-48 font-medium" name="a">
+        {% for c in catalogueurs %}<option value="{{ c.nom }}">{{ c.nom }}</option>{% endfor %}
+        <option value="">personne (retirer l'assignation)</option>
+      </select></label>
     <button class="btn-principal btn-sm">Assigner</button>
   </form>
   {% endif %}
@@ -69,7 +73,7 @@
           {% if l.categorie in couleurs %}<span class="puce {{ couleurs[l.categorie] }}">{{ {"creee": "Notice créée", "convertie": "Notice convertie", "existante": "Notice existante", "hors_outil": "Hors outil"}[l.categorie] }}</span>
           {% else %}{{ badge(l.routage) }}{% endif %}
           {% if l.nb_exceptions %}<span class="text-xs text-decision">{{ l.nb_exceptions }} point(s) à valider</span>{% endif %}
-          {% if l.assigne and l.categorie in ("a_reprendre", "incident") %}<span class="puce bg-primaire-clair text-primaire-fonce text-xs">→ {{ l.assigne }}</span>{% endif %}
+          {% if l.assigne and l.categorie in ("a_reprendre", "incident") %}<span class="puce bg-primaire-clair text-primaire-fonce text-xs" title="Assigné à">assigné à {{ l.assigne }}</span>{% endif %}
           {% if l.repris and l.categorie in couleurs %}<span class="text-xs text-sourdine">repris par un catalogueur</span>{% endif %}</span></td>
         <td class="whitespace-nowrap">{{ l.etape_libelle or "" }}</td>
         <td class="text-sourdine">{{ l.motif or "" }}</td>

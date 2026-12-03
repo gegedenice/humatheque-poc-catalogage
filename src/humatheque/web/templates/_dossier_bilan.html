@@ -75,12 +75,16 @@
     {% if asg %}<span>Assigné à <strong>{{ asg.a }}</strong> <span class="text-xs text-sourdine">par {{ asg.par }}, le {{ asg.le | date("%d/%m %H:%M") }}</span></span>
       {% if lien_prevenir %}<a class="btn-tonal btn-sm" href="{{ lien_prevenir }}" hx-boost="false">Prévenir par mail</a>{% endif %}
     {% else %}<span class="text-sourdine">Non assigné.</span>{% endif %}
-    <form method="post" action="/dossiers/{{ d.id }}/assigner" class="flex flex-wrap items-center gap-2 ml-auto">
-      <select class="champ champ-sm w-40" name="a" aria-label="Assigner à">
-        {% for c in catalogueurs %}<option value="{{ c.nom }}" {% if asg and asg.a == c.nom %}selected{% endif %}>{{ c.nom }}</option>{% endfor %}
-        {% if asg %}<option value="">personne</option>{% endif %}
-      </select>
-      {{ selecteur_catalogueur(auteur, catalogueurs, "champ champ-sm w-36") }}
+    {# Sens de lecture (retour du 03/12) : « assigné par » → « assigné à » #}
+    <form method="post" action="/dossiers/{{ d.id }}/assigner" class="basis-full flex flex-wrap items-end gap-2 pt-1 border-t border-filet/70">
+      <label class="flex flex-col gap-0.5"><span class="text-[11px] font-semibold uppercase tracking-wide text-sourdine">{{ "Réassigné par" if asg else "Assigné par" }}</span>
+        {{ selecteur_catalogueur(auteur, catalogueurs, "champ champ-sm w-44") }}</label>
+      <span aria-hidden="true" class="text-lg text-sourdine pb-1">→</span>
+      <label class="flex flex-col gap-0.5"><span class="text-[11px] font-semibold uppercase tracking-wide text-sourdine">{{ "Nouvel assigné" if asg else "Assigné à" }}</span>
+        <select class="champ champ-sm w-48 font-medium" name="a">
+          {% for c in catalogueurs %}<option value="{{ c.nom }}" {% if asg and asg.a == c.nom %}selected{% endif %}>{{ c.nom }}</option>{% endfor %}
+          {% if asg %}<option value="">personne (retirer l'assignation)</option>{% endif %}
+        </select></label>
       <button class="btn btn-sm">{{ "Réassigner" if asg else "Assigner" }}</button>
     </form>
   </div>
