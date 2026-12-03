@@ -10,7 +10,8 @@
 #   DISTANT   dépôt distant (défaut : origin)
 #   AUTEUR    auteur des commits (défaut : « Studio Humathèque (VPS) <vps@localhost> »)
 #
-# Ne versionne que regles/ et config/prompts/ (les archives sont ignorées par git) ;
+# Ne versionne que projets/ : règles, prompts et projet.yaml de chaque projet
+# (décision du 04/12 ; les archives sont ignorées par git) ;
 # rien d'autre n'est ajouté ni commité. Sans modification : rien ne se passe.
 # L'accès en écriture au dépôt est celui du compte qui lance le script (clé de
 # déploiement SSH conseillée) : aucun secret dans ce fichier.
@@ -20,7 +21,7 @@ DEPOT="${1:-$(cd "$(dirname "$0")/.." && pwd)}"
 BRANCHE="${BRANCHE:-regles-vps}"
 DISTANT="${DISTANT:-origin}"
 AUTEUR="${AUTEUR:-Studio Humathèque (VPS) <vps@localhost>}"
-CHEMINS=(regles config/prompts)
+CHEMINS=(projets)
 
 cd "$DEPOT"
 # Un seul passage à la fois (cron + lancement manuel)

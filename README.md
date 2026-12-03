@@ -3,7 +3,7 @@
 Démonstrateur du workflow de catalogage assisté des thèses et mémoires : à
 partir d'une ou plusieurs images d'un document, il produit une notice UNIMARC
 éditable, ou s'arrête avec un rapport expliquant pourquoi. Les règles de
-catalogage ne sont pas dans le code : elles sont dans `regles/` (fichiers YAML
+catalogage ne sont pas dans le code : elles sont dans `projets/<id>/regles/`, une par projet (fichiers YAML
 écrits par le **studio de catalogage** de l'interface : pipeline en arbre de
 décision sur les codes des API, notice structurée en zones et sous-zones).
 
@@ -28,7 +28,7 @@ uv run humatheque serve   # http://127.0.0.1:8000
 | Commande | Rôle |
 |---|---|
 | `humatheque serve [--host --port]` | interface web, API JSON `/api/v1` (documentation : `/api/v1/docs`) et planificateur des déclencheurs |
-| `humatheque check-spec [--dossier regles] [--json]` | vérifie les règles (`regles/*.yaml`) ; code retour 1 si erreur bloquante |
+| `humatheque check-spec [--projet ID] [--dossier D] [--json]` | vérifie les règles de chaque projet (`projets/<id>/regles/*.yaml`) ; code retour 1 si erreur bloquante |
 | `humatheque run-url URL… [--un-document] [--type these\|memoire] [--notice]` | traite des URL d'images dans le terminal |
 | `humatheque run-batch fichier.txt [--type …] [--notice]` | traite un fichier d'URL (format `minio_urls.txt`, suffixe « FAIT » ignoré) |
 | `humatheque scan-minio [--lancer-nouveaux]` | liste les dossiers du bucket S3 et leur dernier statut |
@@ -62,22 +62,33 @@ uv run humatheque serve   # http://127.0.0.1:8000
   `MINIO_BUCKET`, `MINIO_PREFIXE`, `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY`. Un
   dossier = un document ; le type vient du dossier parent (`TH`/`MM`,
   `theses`/`memoires` : `config/ingestion.yaml`).
-- **Règles** : `REGLES_DIR` (`regles` par défaut).
+- **Règles et prompts** : ceux du projet courant (`projets/<id>/regles/`, `projets/<id>/prompts/`).
 - **Déclencheurs automatiques** (valeurs initiales, ensuite réglées dans
   `/admin`) : `INGESTION_AUTO` (balayage périodique), `BALAYAGE_INTERVALLE`
   (minutes), `PLANIFICATION_CRON`, `EVENEMENTS_DELAI` (secondes).
 - **Mot de passe** : `MOT_DE_PASSE` (vide : pas d'authentification).
 
-## Règles de catalogage (`regles/`)
+## Projets
+
+L'instance regroupe des **projets** de catalogage (décision du 04/12), accessibles à
+tous. Chacun a ses règles et ses prompts (`projets/<id>/regles/`,
+`projets/<id>/prompts/`, versionnés) et ses données (`data/projets/<id>/` :
+lots, réglages d'administration, catalogueurs, buckets, services). Le projet
+courant se choisit dans le bandeau ; la page **Projets** les liste et en crée
+un nouveau par copie d'un projet existant. Le premier projet est « Thèses et
+mémoires » (`theses-memoires`) ; une installation d'avant les projets y est
+migrée automatiquement au démarrage. Les secrets (`.env`) sont communs.
+
+## Règles de catalogage (`projets/<id>/regles/`)
 
 | Fichier | Contenu |
 |---|---|
-| `regles/variables.yaml` | données utilisables dans la notice (source, type, liste, disponible) |
-| `regles/notice/socle.yaml` | zones communes de la notice : sous-zones configurables (constante, donnée, composition, autorité ; repli ou vérification si absente), rendu des autorités |
-| `regles/notice/variantes/*.yaml` | thèse originale, thèse de reproduction, mémoire : zones ajoutées, remplacées, retirées |
-| `regles/conversions/*.yaml` | scripts de conversion des notices Sudoc (opérations sur les lignes de la notice, sur le modèle des scripts WinIBW de l'Abes) ; studio, onglet « Conversions », avec banc d'essai |
-| `regles/alertes.yaml` | alertes affichées au-dessus de la notice : libellé et affichage par famille |
-| `regles/pipeline.yaml` | pipeline : Alma → provenance → Sudoc → IdRef → Dewey → création (l'ordre du fichier est l'ordre d'exécution, réglable dans le studio à l'intérieur de chaque groupe) ; pour chaque étape, arbre de décision sur les codes renvoyés par l'API (`status`, `thesis_state`), résultats `stop`, `stop à reprendre`, `conversion`, `poursuite` (avec alerte, à reprendre), `création` |
+| `projets/<id>/regles/variables.yaml` | données utilisables dans la notice (source, type, liste, disponible) |
+| `projets/<id>/regles/notice/socle.yaml` | zones communes de la notice : sous-zones configurables (constante, donnée, composition, autorité ; repli ou vérification si absente), rendu des autorités |
+| `projets/<id>/regles/notice/variantes/*.yaml` | thèse originale, thèse de reproduction, mémoire : zones ajoutées, remplacées, retirées |
+| `projets/<id>/regles/conversions/*.yaml` | scripts de conversion des notices Sudoc (opérations sur les lignes de la notice, sur le modèle des scripts WinIBW de l'Abes) ; studio, onglet « Conversions », avec banc d'essai |
+| `projets/<id>/regles/alertes.yaml` | alertes affichées au-dessus de la notice : libellé et affichage par famille |
+| `projets/<id>/regles/pipeline.yaml` | pipeline : Alma → provenance → Sudoc → IdRef → Dewey → création (l'ordre du fichier est l'ordre d'exécution, réglable dans le studio à l'intérieur de chaque groupe) ; pour chaque étape, arbre de décision sur les codes renvoyés par l'API (`status`, `thesis_state`), résultats `stop`, `stop à reprendre`, `conversion`, `poursuite` (avec alerte, à reprendre), `création` |
 
 Format détaillé : `docs/SPEC.md` §8 ; référence : `reference/moteur-regles/`.
 `humatheque check-spec` les vérifie (erreurs, avertissements, cas qui tombent dans « sinon »).
@@ -96,9 +107,9 @@ parcours du pipeline, données préparées, notice avec provenance ;
 non-régression sur les notices déjà produites) et
 **Fichiers** (YAML, experts). Chaque enregistrement refuse toute erreur
 bloquante du vérificateur, archive la version précédente dans
-`regles/archives/` (non versionné), journalise (`data/journal_regles.jsonl`) et
+`projets/<id>/regles/archives/` (non versionné), journalise (`data/journal_regles.jsonl`) et
 recharge les règles. Les fichiers modifiés sont ceux du dépôt (volume
-`./regles` en Docker) : pensez à les commiter.
+`./projets` en Docker) : pensez à les commiter.
 
 ## Administration
 
@@ -118,15 +129,15 @@ et « Prévenir par mail » ouvre la messagerie de l'utilisateur avec un message
 prêt à envoyer (l'application n'envoie aucun courriel).
 
 La page `/admin/prompts` affiche et modifie les prompts d'extraction
-(`config/prompts/`, archivés et journalisés), avec à côté la correspondance
+(`projets/<id>/prompts/`, archivés et journalisés), avec à côté la correspondance
 « champ du prompt → variable de la notice → transformation ». La casse, les
 accents et les civilités sont pris en charge par le VLM ; en Python ne restent
 que le `@` du titre de classement, la minuscule du sous-titre et le découpage
 nom / prénom.
 
-Les autres réglages lus hors de `regles/` sont dans `config/*.yaml` (provenance,
+Les autres réglages, communs à tous les projets, sont dans `config/*.yaml` (provenance,
 civilités et articles, services…). Les alertes affichées au-dessus des notices
-se règlent dans le studio, onglet « Alertes » (`regles/alertes.yaml`).
+se règlent dans le studio, onglet « Alertes » (`projets/<id>/regles/alertes.yaml`).
 
 ## Docker Compose
 
@@ -137,7 +148,7 @@ docker compose up -d      # application : http://localhost:8000
 
 - `app` est construite depuis le `Dockerfile` (`python:3.12-slim`, uv, CSS
   construite au build) ; données dans `./data`.
-- `./regles` et `./config/prompts` sont montés en volume : les modifications faites depuis
+- `./projets` (règles et prompts de chaque projet) est monté en volume : les modifications faites depuis
   Administration › Règles restent dans le dépôt (à commiter).
 - Derrière un proxy qui re-chiffre TLS, fournir son certificat au build :
   `docker build --secret id=ca,src=/chemin/ca.crt .`
@@ -160,8 +171,7 @@ dépôt à côté du compose et ajouter ce service (domaine à adapter) :
       - FORWARDED_ALLOW_IPS=*      # Traefik transmet X-Forwarded-*
     volumes:
       - ./humatheque-poc-catalogage/data:/app/data                       # base SQLite, dossiers
-      - ./humatheque-poc-catalogage/regles:/app/regles                   # règles du studio
-      - ./humatheque-poc-catalogage/config/prompts:/app/config/prompts   # prompts
+      - ./humatheque-poc-catalogage/projets:/app/projets                 # règles et prompts par projet
     networks:
       - web
     labels:
@@ -204,7 +214,7 @@ docker compose up -d --build catalogage
 
 #### Sauvegarde nocturne des règles (cron sur l'hôte)
 
-Les règles (`regles/`) et les prompts (`config/prompts/`) modifiés depuis
+Les règles et les prompts des projets (`projets/<id>/`) modifiés depuis
 l'application sont écrits dans le clone du VPS. `scripts/sauvegarde-regles.sh`
 les commite (rien d'autre : ni `data/`, ni les archives) et les pousse vers la
 branche **`regles-vps`**, à fusionner dans `main` par une PR (fusion classique,
@@ -222,7 +232,7 @@ part au passage suivant.
   dans le dépôt ni dans le script.
 - Variables facultatives : `BRANCHE` (défaut `regles-vps`), `DISTANT`
   (défaut `origin`), `AUTEUR` des commits.
-- Ne pas modifier `regles/` directement dans `main` pendant que le studio du
+- Ne pas modifier `projets/` directement dans `main` pendant que le studio du
   VPS est utilisé : fusionner d'abord `regles-vps`.
 
 ## Organisation du code

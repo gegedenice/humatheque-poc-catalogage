@@ -29,7 +29,9 @@ Alma ou Orion, annotation et export de jeux de données (restent dans le POC).
 humatheque-catalogage/
   CLAUDE.md  docs/SPEC.md  pyproject.toml  .env.example
   Dockerfile  docker-compose.yml
-  regles/                   règles de catalogage (§7, §8) : variables, pipeline, notice/ (socle, variantes)
+  projets/<id>/             un dossier par projet (§11) : projet.yaml (nom, description)
+    regles/                 règles de catalogage (§7, §8) : variables, pipeline, notice/ (socle, variantes)
+    prompts/                prompts d'extraction externalisés (VLM-T-005)
   reference/                POC, maquette, mindmap, moteur-regles/ (lecture seule)
   src/humatheque/
     config.py               settings pydantic (env), chemins, seuils
@@ -37,7 +39,6 @@ humatheque-catalogage/
     ingestion/              lecture du bucket MinIO, constitution des documents (§3)
     texte_unimarc/          titre de classement, sous-titre, nom / prénom (§4)
     extraction/             appel VLM multi-images, fournisseurs interchangeables
-  config/prompts/           prompts d'extraction externalisés (VLM-T-005)
     contexte/               adaptateur extraction → Contexte + fonctions de calcul
     services/               clients HTTP : alma, sudoc, idref, dewey
     qualification/          agrégation des thesis_state Sudoc en état du document (pas d'appel réseau)
@@ -186,7 +187,7 @@ Restent en Python, fonctions pures, listes dans `config/texte_unimarc.yaml` :
     attendant l'arbitrage VLM-T-009) ou `par_image` (une requête par image puis
     consolidation champ par champ, la première valeur non nulle dans l'ordre
     des images, les conflits étant signalés par l'alerte `extraction_divergente`).
-  - **Prompt externalisé** (VLM-T-005) : `config/prompts/extraction_these.txt` et
+  - **Prompt externalisé** (VLM-T-005) : `projets/<id>/prompts/extraction_these.txt` et
     `extraction_memoire.txt`, versionnés et **modifiables dans l'interface**
     (Administration › Prompts : vérification du schéma JSON, archive, journal) ;
     le nom et l'empreinte du prompt sont enregistrés dans le dossier.
@@ -473,7 +474,8 @@ Le studio écrit des fichiers YAML versionnés, validés avant enregistrement.
 | `regles/notice/socle.yaml` | Socle commun de la notice : zones structurées, rendu des autorités |
 | `regles/notice/variantes/*.yaml` | Variantes (thèse originale imprimée, thèse de reproduction imprimée, mémoire original imprimé) : zones ajoutées, remplacées, retirées |
 
-Le dossier des règles est `REGLES_DIR` (`regles` par défaut). Le bouton
+Le dossier des règles est celui du projet courant, `projets/<id>/regles/`
+(`REGLES_DIR` ne sert plus qu'aux outils et aux tests). Le bouton
 « Recharger les règles » les relit sans redémarrer ; la version chargée (date
 et empreinte des fichiers) est enregistrée dans chaque dossier. L'API
 `GET /api/v1/regles` les sert tels quels. Les anciens profils WinIBW
@@ -883,7 +885,6 @@ défaut sur la version générée.
 - **`.env.example`** :
   - les variables du `config.py` du POC (VLM, Albert, HF, sudoc, idref, dewey) ;
   - `ALMA_CHECKER_API_URL`, `ALMA_API_KEY` ;
-  - `REGLES_DIR=regles` ;
   - `CODE_ETAB=EPHE`, `MAX_WORKERS` (les seuils des services sont dans
     `config/services.yaml`) ;
   - `VLM_MODEL=google/gemma-4-26B-A4B-it`, `VLM_STRATEGIE=requete_unique`,
@@ -898,19 +899,19 @@ défaut sur la version générée.
     figée) et compile la feuille de style au build. En développement :
     `uv run humatheque css --watch` ;
   - `docker-compose.yml` : **un service** `app`, construit depuis le
-    `Dockerfile`, port 8000, volumes `./data` et `./regles` (les règles
+    `Dockerfile`, port 8000, volumes `./data` et `./projets` (les règles et prompts
     modifiées depuis l'interface restent dans le dépôt), `env_file: .env`.
     Grist est retiré (décision du 06/11) ;
   - en local : `uv run humatheque serve`, ou `docker compose up -d`.
   - VPS (décisions du 11/11 et du 12/11) : service à ajouter à la stack
     Traefik existante, décrit dans le README (réseau `web`, Let's Encrypt,
-    `FORWARDED_ALLOW_IPS=*`, volumes `data/`, `regles/`, `config/prompts/`),
+    `FORWARDED_ALLOW_IPS=*`, volumes `data/` et `projets/`),
     avec les adresses internes des services (`http://sudoc-checker:8000`,
     `http://minio:9000`, VLM llama.cpp…) dans un `.catalogage.env` distinct
     du `.env` de la stack ;
   - sauvegarde des règles modifiées sur le VPS (décision du 12/11) :
     `scripts/sauvegarde-regles.sh`, lancé chaque nuit par cron sur l'hôte,
-    commite `regles/` et `config/prompts/` et les pousse vers la branche
+    commite `projets/` (règles, prompts et `projet.yaml` de chaque projet) et les pousse vers la branche
     `regles-vps` (fusion dans `main` par PR). L'application n'a ni git ni
     accès en écriture au dépôt.
 
