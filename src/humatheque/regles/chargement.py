@@ -16,13 +16,16 @@ import yaml
 from pydantic import ValidationError
 
 from humatheque.config import Reglages, reglages as reglages_par_defaut
-from humatheque.regles.modeles import EtapePipeline, FamilleAlerte, Regles, Socle, Variable, Variante, ZoneRegle
+from humatheque.regles.modeles import (
+    EtapePipeline, FamilleAlerte, Regles, ScriptConversion, Socle, Variable, Variante, ZoneRegle,
+)
 
 FICHIER_VARIABLES = "variables.yaml"
 FICHIER_PIPELINE = "pipeline.yaml"
 FICHIER_ALERTES = "alertes.yaml"
 FICHIER_SOCLE = "notice/socle.yaml"
 DOSSIER_VARIANTES = "notice/variantes"
+DOSSIER_CONVERSIONS = "conversions"
 
 
 class ReglesInvalides(Exception):
@@ -38,7 +41,8 @@ class ReglesInvalides(Exception):
 def fichiers_regles(dossier: Path) -> list[str]:
     """Chemins relatifs des fichiers de règles, dans l'ordre de lecture."""
     variantes = sorted(p.relative_to(dossier).as_posix() for p in (dossier / DOSSIER_VARIANTES).glob("*.yaml"))
-    return [FICHIER_VARIABLES, FICHIER_PIPELINE, FICHIER_ALERTES, FICHIER_SOCLE, *variantes]
+    conversions = sorted(p.relative_to(dossier).as_posix() for p in (dossier / DOSSIER_CONVERSIONS).glob("*.yaml"))
+    return [FICHIER_VARIABLES, FICHIER_PIPELINE, FICHIER_ALERTES, FICHIER_SOCLE, *variantes, *conversions]
 
 
 def lire_textes(dossier: Path) -> dict[str, str]:
@@ -153,10 +157,24 @@ def construire(textes: dict[str, str], *, emplacement: str) -> Regles:
             problemes.append((rel, "", f"variante « {nom} » déjà définie dans {variantes[nom].fichier}"))
         variantes[nom] = variante
 
+    # --- conversions/*.yaml (scripts de conversion, décision du 03/12)
+    conversions: dict[str, ScriptConversion] = {}
+    for rel in sorted(k for k in textes if k.startswith(DOSSIER_CONVERSIONS + "/")):
+        c = _yaml(rel, textes[rel])
+        if not _attendu(rel, isinstance(c, dict) and c.get("conversion") and isinstance(c.get("operations"), list),
+                        "clés conversion et operations attendues", problemes):
+            continue
+        nom = str(c["conversion"])
+        try:
+            conversions[nom] = ScriptConversion.model_validate(
+                {**{k: x for k, x in c.items() if k != "conversion"}, "id": nom, "fichier": rel})
+        except ValidationError as e:
+            problemes += _erreurs_pydantic(rel, "", e)
+
     if problemes:
         raise ReglesInvalides(problemes)
     return Regles(variables=variables, communes=communes, etapes=etapes, socle=socle, variantes=variantes,
-                  alertes=alertes,
+                  alertes=alertes, conversions=conversions,
                   emplacement=emplacement, horodatage=datetime.now(UTC), empreinte=_empreinte(textes),
                   textes=dict(textes))
 

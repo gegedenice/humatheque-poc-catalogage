@@ -1,0 +1,31 @@
+{# Studio › Conversions (décision du 03/12) : scripts appliqués aux notices Sudoc,
+   lus dans regles/conversions/*.yaml ; banc d'essai sur un dossier ou un PPN. #}
+{% set scripts = vue.conversions %}
+<p class="text-sm text-sourdine mb-4">Une conversion est un <strong>script</strong> : une liste d'opérations appliquées dans l'ordre aux lignes de la notice Sudoc source, sur le modèle des scripts WinIBW de l'Abes. Le pipeline choisit la notice cible ; le script est celui dont la notice cible et les valeurs (« quand ») correspondent à la décision. Sans script, la notice source est copiée avec une alerte. Les scripts se modifient dans l'onglet <a href="/admin/regles?onglet=modifier">Fichiers</a> (<span class="font-mono">conversions/*.yaml</span>).</p>
+<div class="flex flex-col gap-4">
+{% for s in scripts %}
+  <section class="sous-carte flex flex-col gap-2" id="conversion-{{ s.id }}">
+    <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+      <h3 class="mb-0">{{ s.libelle or s.id }}</h3>
+      <span class="puce {{ 'bg-auto-clair text-auto-fonce' if s.statut == 'validé' else 'bg-decision-clair text-decision-fonce' }}">{{ s.statut }}</span>
+      <span class="text-xs text-sourdine">notice cible <span class="font-mono">{{ s.notice }}</span> · quand {% for k, v in s.quand.items() %}<span class="font-mono">{{ k }} = {{ v if v is string else v | join(" OU ") }}</span>{% if not loop.last %} ET {% endif %}{% endfor %}</span>
+      <a class="text-xs ml-auto" href="/admin/regles?onglet=modifier&fichier={{ s.fichier }}">{{ s.fichier }}</a>
+    </div>
+    {% if s.origine %}<p class="text-xs text-sourdine">Origine : {{ s.origine }}</p>{% endif %}
+    <ol class="list-decimal pl-6 text-[13px] font-mono flex flex-col gap-0.5">
+      {% for o in s.operations %}<li class="{{ 'text-decision-fonce' if o.verbe in ('verifier', 'a_faire') else '' }}">{{ o.texte() }}</li>{% endfor %}
+    </ol>
+    <form class="flex flex-wrap items-end gap-2 mt-2" hx-post="/admin/regles/conversions/essai" hx-target="#essai-{{ s.id }}" hx-swap="innerHTML">
+      <input type="hidden" name="script" value="{{ s.id }}">
+      <label class="block"><span class="etiquette">Dossier (notice source connue)</span>
+        <select class="champ champ-sm w-72" name="dossier"><option value="">-</option>
+          {% for d in dossiers_convertis %}<option value="{{ d.id }}">{{ d.ppn }} · {{ d.titre }}</option>{% endfor %}</select></label>
+      <label class="block"><span class="etiquette">ou PPN Sudoc</span><input class="champ champ-sm w-36 font-mono" name="ppn" placeholder="229969437"></label>
+      <button class="btn-principal btn-sm">Essayer le script</button>
+    </form>
+    <div id="essai-{{ s.id }}"></div>
+  </section>
+{% else %}
+  {{ "Aucun script de conversion (regles/conversions/)." }}
+{% endfor %}
+</div>
