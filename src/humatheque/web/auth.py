@@ -32,7 +32,7 @@ def authentifie(request: Request, mot_de_passe: str) -> bool:
 
 class Authentification(BaseHTTPMiddleware):
     async def dispatch(self, request: Request, call_next):
-        mot_de_passe = request.app.state.application.reglages.mot_de_passe.get_secret_value()
+        mot_de_passe = request.app.state.registre.reglages.mot_de_passe.get_secret_value()
         chemin = request.url.path
         if not mot_de_passe or chemin.startswith(OUVERTS) or authentifie(request, mot_de_passe):
             return await call_next(request)

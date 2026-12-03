@@ -32,15 +32,27 @@ def _afficher(rapport: Rapport) -> None:
 
 
 def check_spec(args: argparse.Namespace) -> int:
-    try:
-        rapport = verifier(charger_regles(dossier=args.dossier))
-    except ReglesInvalides as e:
-        rapport = rapport_invalide(e, str(args.dossier or reglages().dossier_regles))
-    if args.json:
-        print(json.dumps(rapport.model_dump(), ensure_ascii=False, indent=2))
+    """Vérifie les règles d'un dossier (--dossier), d'un projet (--projet), sinon de tous les projets."""
+    from humatheque.application.projets import Registre
+
+    if args.dossier:
+        dossiers = [args.dossier]
     else:
-        _afficher(rapport)
-    return 1 if rapport.bloquant else 0
+        reg = Registre(migration=False)
+        ids = [args.projet] if args.projet else [p.id for p in reg.projets(archives=True)]
+        dossiers = [reglages().pour_projet(i).dossier_regles for i in ids]
+    bloquant = False
+    for dossier in dossiers:
+        try:
+            rapport = verifier(charger_regles(dossier=dossier))
+        except ReglesInvalides as e:
+            rapport = rapport_invalide(e, str(dossier))
+        if args.json:
+            print(json.dumps(rapport.model_dump(), ensure_ascii=False, indent=2))
+        else:
+            _afficher(rapport)
+        bloquant = bloquant or rapport.bloquant
+    return 1 if bloquant else 0
 
 
 # Exécutable autonome Tailwind (sans Node), version figée.
@@ -140,7 +152,8 @@ def construire_parseur() -> argparse.ArgumentParser:
     sous = p.add_subparsers(dest="commande", required=True)
 
     c = sous.add_parser("check-spec", help="vérifie les règles (regles/*.yaml)")
-    c.add_argument("--dossier", type=Path, default=None, help="dossier des règles (défaut : REGLES_DIR=regles)")
+    c.add_argument("--dossier", type=Path, default=None, help="dossier des règles")
+    c.add_argument("--projet", default=None, help="identifiant du projet (défaut : tous les projets)")
     c.add_argument("--json", action="store_true", help="rapport au format JSON")
     c.set_defaults(fonction=check_spec)
 

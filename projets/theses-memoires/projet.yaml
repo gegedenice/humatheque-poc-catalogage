@@ -1,0 +1,5 @@
+# Projet de catalogage (décision du 04/12) : ses règles (regles/), ses prompts
+# (prompts/) ; ses lots, réglages d'administration et catalogueurs sont dans
+# data/projets/<id>/ (hors git).
+nom: Thèses et mémoires
+description: Thèses et mémoires de l'EPHE (premier projet, instance d'origine)

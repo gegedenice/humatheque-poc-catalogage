@@ -19,7 +19,9 @@ routeur = APIRouter(tags=["api"])
 
 
 def _app(request: Request) -> Application:
-    return request.app.state.application
+    from humatheque.web import application_courante
+
+    return application_courante(request)
 
 
 @routeur.get("/spec", response_model=EtatSpec)
@@ -279,4 +281,6 @@ def sante(request: Request) -> list[Sante]:
 
 @routeur.get("/admin/planificateur", response_model=EtatPlanificateur)
 def planificateur(request: Request) -> EtatPlanificateur:
-    return request.app.state.planificateur.etat()
+    from humatheque.web import planificateur_courant
+
+    return planificateur_courant(request).etat()

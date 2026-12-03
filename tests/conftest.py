@@ -18,7 +18,7 @@ class ReglesFabriquees:
 
     def __init__(self, racine: Path) -> None:
         self.racine = racine
-        self.dossier = racine / "regles"
+        self.dossier = racine / "projets" / "theses-memoires" / "regles"
 
     @property
     def reglages(self):
@@ -86,7 +86,7 @@ class ReglesFabriquees:
 
 @pytest.fixture
 def regles_fabriquees(tmp_path: Path) -> ReglesFabriquees:
-    shutil.copytree(RACINE / "regles", tmp_path / "regles", ignore=shutil.ignore_patterns("archives"))
+    shutil.copytree(RACINE / "projets" / "theses-memoires" / "regles", tmp_path / "projets" / "theses-memoires" / "regles", ignore=shutil.ignore_patterns("archives"))
     return ReglesFabriquees(tmp_path)
 
 

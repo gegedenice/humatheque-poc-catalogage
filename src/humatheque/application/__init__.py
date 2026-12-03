@@ -267,7 +267,7 @@ class Application(Administration, AdministrationRegles, Studio, Prompts, Catalog
         """Images téléversées → data/uploads ; un document multi-images ou un par fichier."""
         if not fichiers:
             raise ActionImpossible("aucun fichier téléversé")
-        dossier = self.reglages.dossier_data / "uploads" / secrets.token_hex(6)
+        dossier = self.reglages.dossier_uploads / secrets.token_hex(6)
         dossier.mkdir(parents=True, exist_ok=True)
         chemins = []
         for i, (nom, contenu) in enumerate(fichiers, start=1):
@@ -338,6 +338,7 @@ class Application(Administration, AdministrationRegles, Studio, Prompts, Catalog
             if self.depot is not None:
                 services.depot = ingestion.LecteurBuckets(self.depot)  # tous les buckets du projet
             services.reglages_lot = (lot.parametres if lot else {}).get("services") or {}
+            services.dossier_prompts = self.reglages.dossier_prompts  # prompts du projet
             Workflow(services).executer(d, depuis)
         except Exception as e:  # garde-fou : un dossier ne reste jamais « en cours »
             d.routage, d.motif_arret = issues.INCIDENT, f"erreur inattendue : {e}"
@@ -537,7 +538,7 @@ class Application(Administration, AdministrationRegles, Studio, Prompts, Catalog
             raise Introuvable(f"lot {lot_id}")
         if lot.archive_le is None:
             raise ActionImpossible("archiver le lot avant de le supprimer")
-        uploads = (self.reglages.dossier_data / "uploads").resolve()
+        uploads = (self.reglages.dossier_uploads).resolve()
         dossiers = self.store.dossiers_du_lot(lot_id)
         for _, d in dossiers:
             for image in d.document.images:
@@ -691,7 +692,7 @@ class Application(Administration, AdministrationRegles, Studio, Prompts, Catalog
             from urllib.parse import quote
 
             return "/minio/objet?uri=" + quote(image, safe="")
-        uploads = (self.reglages.dossier_data / "uploads").resolve()
+        uploads = (self.reglages.dossier_uploads).resolve()
         try:
             return "/fichiers/" + Path(image).resolve().relative_to(uploads).as_posix()
         except ValueError:
@@ -699,7 +700,7 @@ class Application(Administration, AdministrationRegles, Studio, Prompts, Catalog
 
     def chemin_fichier(self, relatif: str) -> Path:
         """Fichier téléversé servi par /fichiers (jamais hors de data/uploads)."""
-        uploads = (self.reglages.dossier_data / "uploads").resolve()
+        uploads = (self.reglages.dossier_uploads).resolve()
         chemin = (uploads / relatif).resolve()
         if uploads not in chemin.parents or not chemin.is_file():
             raise Introuvable(relatif)
@@ -1029,7 +1030,7 @@ class Application(Administration, AdministrationRegles, Studio, Prompts, Catalog
         le type vient d'un dossier parent TH / MM, à défaut du formulaire."""
         if not fichiers:
             raise ActionImpossible("aucun fichier téléversé")
-        racine = self.reglages.dossier_data / "uploads" / secrets.token_hex(6)
+        racine = self.reglages.dossier_uploads / secrets.token_hex(6)
         chemins = []
         for nom, contenu in fichiers:
             parties = [re.sub(r"[^\w.() -]", "_", p)[:120] for p in (nom or "").replace("\\", "/").split("/")

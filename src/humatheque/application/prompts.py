@@ -70,12 +70,12 @@ def schema(texte: str) -> dict[str, Any]:
 class Prompts:
     def _dossier_prompts(self: "Application") -> Path:
         """Même dossier que l'extraction (`config/prompts` de la racine de l'application)."""
-        dossier = self.reglages.dossier_config / "prompts"
+        dossier = self.reglages.dossier_prompts
         if dossier.is_dir():
             return dossier
         from humatheque.config import reglages
 
-        return reglages().dossier_config / "prompts"
+        return reglages().dossier_prompts
 
     def prompts(self: "Application") -> list[VuePrompt]:
         return [self.prompt(p.name) for p in sorted(self._dossier_prompts().glob("extraction_*.txt"))]

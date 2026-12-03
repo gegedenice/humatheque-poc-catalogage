@@ -26,6 +26,18 @@
   <div class="bg-primaire text-white flex items-center gap-3 pr-3 md:pr-6">
     <a href="/" class="flex items-center gap-3 h-11 px-4 md:px-6 no-underline text-white hover:text-white w-fit">
       <span class="font-semibold tracking-tight">Humathèque</span><span class="text-white/80">POC catalogage</span></a>
+    {% if projets is defined and projets %}
+    {# Projet courant (décision du 04/12) : tout ce qui suit (lots, admin, règles) est celui du projet #}
+    <form method="post" action="/projet" hx-boost="false" class="flex items-center gap-2">
+      <label class="sr-only" for="projet-courant">Projet</label>
+      <select id="projet-courant" name="projet" onchange="this.form.submit()"
+              class="h-8 rounded-full bg-white/15 text-white text-sm font-semibold px-3 border border-white/30 focus:outline-none [&>option]:text-encre">
+        {% for p in projets %}<option value="{{ p.id }}" {% if projet and p.id == projet.id %}selected{% endif %}>{{ p.nom }}</option>{% endfor %}
+      </select>
+      <noscript><button class="text-xs underline">OK</button></noscript>
+      <a href="/projets" class="text-xs text-white/80 hover:text-white no-underline">Projets</a>
+    </form>
+    {% endif %}
     {# Recherche dans tous les lots (décision du 04/12) #}
     <form role="search" action="/recherche" method="get" class="ml-auto w-full max-w-xs">
       <label class="sr-only" for="recherche-globale">Rechercher dans tous les lots</label>

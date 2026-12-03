@@ -48,7 +48,7 @@ def test_fragment_et_cache(tmp_path):
     import shutil
     from conftest import RACINE
 
-    shutil.copytree(RACINE / "regles", tmp_path / "regles", ignore=shutil.ignore_patterns("archives"))
+    shutil.copytree(RACINE / "projets" / "theses-memoires" / "regles", tmp_path / "projets" / "theses-memoires" / "regles", ignore=shutil.ignore_patterns("archives"))
     r = Reglages(_env_file=None).model_copy(update={"racine": tmp_path, "idref_notice_url": "https://idref.test/{ppn}.xml"})
     app = Application(store=Store(tmp_path / "t.db"), reglages=r, executeur=ExecuteurSynchrone(), depot=None)
     route = respx.get("https://idref.test/026940345.xml").respond(200, content=XML.encode())

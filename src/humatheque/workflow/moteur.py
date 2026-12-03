@@ -62,6 +62,7 @@ class Services:
     dewey: ClientService
     seuil_dewey: float | None = None
     depot: Any = None  # ingestion.Depot : lit les images s3:// (None : stockage non configuré)
+    dossier_prompts: Any = None  # prompts du projet (None : projet par défaut)
     # Réglages du lot (« Paramètres avancés ») : {service: {paramètre: valeur}}
     reglages_lot: dict[str, dict[str, Any]] = field(default_factory=dict)
 
@@ -192,7 +193,8 @@ class Workflow:
         decision = issues.A_REPRENDRE
         try:
             res = extraire(self.services.vlm, d.document.images, d.document.type_document,
-                           lecteur_s3=self.services.lire_s3 if self.services.depot else None)
+                           lecteur_s3=self.services.lire_s3 if self.services.depot else None,
+                           dossier_prompts=self.services.dossier_prompts)
         except ImageIllisible as e:  # dossier vide, image illisible (ING-F-008)
             d.alerter(f"document_invalide:{e}")
             return self._arret(decision, f"{_cfg()['motifs']['document_invalide']} : {e}")

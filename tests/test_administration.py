@@ -35,7 +35,7 @@ class Horloge:
 
 
 def _app(tmp_path, **reglages):
-    shutil.copytree(RACINE / "regles", tmp_path / "regles", ignore=shutil.ignore_patterns("archives"),
+    shutil.copytree(RACINE / "projets" / "theses-memoires" / "regles", tmp_path / "projets" / "theses-memoires" / "regles", ignore=shutil.ignore_patterns("archives"),
                     dirs_exist_ok=True)
     r = Reglages(_env_file=None).model_copy(update={"racine": tmp_path, **reglages})
     return Application(store=Store(tmp_path / "data" / "t.db"), reglages=r,
@@ -257,7 +257,7 @@ def test_route_evenements_jeton(app):
     assert c.post("/minio/evenements?jeton=faux").status_code == 401
     r = c.post(f"/minio/evenements?jeton={jeton}", json={"EventName": "s3:ObjectCreated:Put"})
     assert r.status_code == 202
-    plan = c.app.state.planificateur
+    plan = c.app.state.planificateurs("theses-memoires")
     assert plan.evenement_en_attente is not None
     assert app.store.lot(plan.tick()).declencheur == "evenement"
 

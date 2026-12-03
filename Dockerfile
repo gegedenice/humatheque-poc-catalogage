@@ -28,7 +28,8 @@ RUN --mount=type=secret,id=ca,required=false \
 # Application, configuration, spécification
 COPY src ./src
 COPY config ./config
-COPY regles ./regles
+# Projets (règles et prompts de chaque projet, décision du 04/12)
+COPY projets ./projets
 COPY reference/moteur-regles/exemple_contexte.json ./reference/moteur-regles/
 COPY CLAUDE.md ./
 RUN --mount=type=secret,id=ca,required=false \
