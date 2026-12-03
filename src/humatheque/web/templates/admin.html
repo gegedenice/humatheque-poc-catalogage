@@ -115,6 +115,26 @@
   </div>
 </form>
 
+{# Services du projet (décision du 04/12) : activé ou non, adresse propre (clés dans .env) #}
+<section class="carte mt-6 flex flex-col gap-3" id="services-projet">
+  <div><h2 class="mb-1">Services du projet</h2>
+    <p class="text-[13px] text-sourdine">Un service désactivé n'est pas appelé : ses étapes sont ignorées (ex. Dewey hors des thèses). Une adresse vide reprend celle de <span class="font-mono">.env</span> ; les clés restent dans <span class="font-mono">.env</span>. Les seuils se règlent dans « Paramètres avancés » ci-dessus. Un autre service à l'interface différente (ex. idref-resolver) demande un client dédié.</p></div>
+  <form method="post" action="/admin/services-projet" class="flex flex-col gap-2">
+    <div class="grid grid-cols-[auto_minmax(9rem,auto)_minmax(14rem,1fr)] gap-x-3 gap-y-2 items-center max-w-4xl">
+      <span class="etiquette mb-0">Actif</span><span class="etiquette mb-0">Service</span><span class="etiquette mb-0">Adresse (vide : .env)</span>
+      {% for code, s in services_projet.items() %}
+      <input type="checkbox" class="accent-primaire" name="actif.{{ code }}" value="1" {% if s.actif %}checked{% endif %} aria-label="Activer {{ s.nom }}">
+      <span class="font-mono text-sm {% if not s.actif %}text-sourdine line-through{% endif %}">{{ s.nom }}</span>
+      <input class="champ champ-sm font-mono text-xs" name="url.{{ code }}" value="{{ s.url }}" placeholder="{{ s.url_defaut or 'non configurée dans .env' }}" aria-label="Adresse de {{ s.nom }}">
+      {% endfor %}
+    </div>
+    <div class="flex flex-wrap items-center gap-3">
+      <label class="text-sm text-sourdine flex items-center gap-2">Catalogueur {{ selecteur_catalogueur(auteur, catalogueurs, "champ champ-sm w-44 rounded-full") }}</label>
+      <button class="btn-principal btn-sm">Enregistrer les services</button>
+    </div>
+  </form>
+</section>
+
 {# Buckets S3 du projet (décision du 04/12) : même serveur et mêmes accès que .env #}
 {% if s3 %}
 {% set choisis = {} %}{% for b in buckets_projet %}{% set _ = choisis.update({b.bucket: b.prefixe}) %}{% endfor %}

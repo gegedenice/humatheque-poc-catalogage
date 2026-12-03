@@ -95,3 +95,45 @@ def test_projet_courant_et_bascule(registre):
     assert r.status_code == 303 and registre.projet("autre-projet") is not None
     # API : choix du projet par en-tête
     assert c.get("/api/v1/lots", headers={"X-Projet": "memoires-master"}).json()["total"] == 1
+
+
+# ---------------------------------------------------------------- services par projet (04/12)
+@respx.mock
+def test_services_du_projet(registre):
+    from humatheque.workflow.moteur import services_depuis_reglages
+
+    b_id = registre.creer("memoires-master", "Mémoires de master", copier_reglages=False).id
+    b = registre.application(b_id)
+    assert all(s["actif"] for s in b.services_projet().values())
+    with pytest.raises(ActionImpossible, match="http"):
+        b.enregistrer_services_projet({"alma": {"actif": True, "url": "ftp://x"}}, "admin")
+    b.enregistrer_services_projet({"alma": {"actif": True, "url": "https://alma-bis.test"},
+                                   "sudoc": {"actif": True}, "idref": {"actif": True}, "dewey": {"actif": False}}, "admin")
+    s = b.services_projet()
+    assert s["alma"]["url_effective"] == "https://alma-bis.test" and not s["dewey"]["actif"]
+    # le projet par défaut n'est pas touché
+    assert registre.application().services_projet()["dewey"]["actif"]
+    cfg = {c: {"actif": v["actif"], "url": v["url"]} for c, v in s.items()}
+    cfg["sudoc"]["url"], cfg["idref"]["url"] = "https://sudoc.test", "https://idref.test"  # .env vide en test
+    services = services_depuis_reglages(b.regles, "albert", cfg)
+    assert services.alma.base_url == "https://alma-bis.test" and services.dewey is None and services.inactifs == {"dewey"}
+    # traitement : étape Dewey ignorée, notice produite
+    simuler()
+    c = TestClient(create_app(registre), follow_redirects=False)
+    c.cookies.set("projet", b_id)
+    dossier = c.post("/lots", data={"type_document": "memoire", "fournisseur": "vlm-local"},
+                     files=[("images", ("p.png", sim.png(), "image/png"))]).headers["location"]
+    d = b.store.dossier(dossier.rsplit("/", 1)[1])
+    assert d.etapes["dewey"].statut == "ignoree" and "désactivé" in d.etapes["dewey"].motif
+    assert d.notice is not None and d.routage in ("terminé", "à reprendre")
+    assert any(x.composant == "dewey-classifier" and x.detail == "désactivé pour ce projet" for x in b.sante())
+
+
+def test_carte_services_en_administration(registre):
+    c = TestClient(create_app(registre), follow_redirects=False)
+    page = c.get("/admin").text
+    assert 'id="services-projet"' in page and 'name="url.dewey"' in page
+    r = c.post("/admin/services-projet", data={"actif.alma": "1", "actif.sudoc": "1", "actif.idref": "1",
+                                               "url.idref": "https://idref-bis.test", "auteur": "admin"})
+    s = registre.application().services_projet()
+    assert r.status_code == 303 and not s["dewey"]["actif"] and s["idref"]["url"] == "https://idref-bis.test"

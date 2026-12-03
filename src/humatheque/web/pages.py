@@ -509,7 +509,7 @@ def evenements_s3(request: Request, jeton: str = ""):
 def administration(request: Request):
     a = _app(request)
     return _rendre(request, "admin.html", reglages=a.reglages_admin(), reglables=a.reglables(),
-                   inference=a.inference_services(),
+                   inference=a.inference_services(), services_projet=a.services_projet(),
                    buckets_projet=a.buckets_projet(), bucket_affiche=a.bucket_affiche(),
                    buckets_accessibles=a.buckets_accessibles(),
                    fournisseurs=a.accueil().fournisseurs, vlm=a.fournisseurs_vlm(), etat=_plan(request).etat(),
@@ -601,6 +601,19 @@ def endpoint_hf_reveiller(request: Request):
 @routeur.get("/admin/sante")
 def sante(request: Request):
     return _rendre(request, "_sante.html", sante=_app(request).sante())
+
+
+@routeur.post("/admin/services-projet")
+async def services_projet(request: Request):
+    """Services du projet : actif.<code> (case), url.<code> (vide : adresse de .env)."""
+    from humatheque.application.administration import SERVICES_PROJET
+
+    f = await request.form()
+    valeurs = {code: {"actif": f.get(f"actif.{code}") == "1", "url": str(f.get(f"url.{code}") or "")}
+               for code, _, _ in SERVICES_PROJET}
+    auteur = _auteur(str(f.get("auteur") or ""))
+    _app(request).enregistrer_services_projet(valeurs, auteur)
+    return _rediriger("/admin#services-projet", auteur)
 
 
 @routeur.post("/admin/buckets")

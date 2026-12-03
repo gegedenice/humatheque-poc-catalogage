@@ -734,6 +734,27 @@ défaut sur la version générée.
   n'est possible que pour un lot archivé (confirmation) : dossiers, versions
   de notice et images téléversées sont effacés ; les dossiers S3 du lot
   redeviennent « nouveaux » au balayage suivant.
+- **Projets** (décision du 04/12) : l'instance regroupe des projets de
+  catalogage, accessibles à tous. Chacun a ses règles (`projets/<id>/regles/`),
+  ses prompts (`projets/<id>/prompts/`), versionnés, et ses données
+  (`data/projets/<id>/` : lots, dossiers, historique, réglages
+  d'administration, catalogueurs, buckets). Communs : secrets et adresses par
+  défaut des services (`.env`), code, images téléversées (`data/uploads/`).
+  Le projet courant se choisit dans le bandeau (mémorisé dans le navigateur ;
+  en-tête `X-Projet` pour l'API) ; tout le reste (accueil, lots, historique,
+  administration, studio) est celui du projet. Un lien vers un lot ou un
+  dossier d'un autre projet bascule sur ce projet. Page **Projets** : liste,
+  création par copie d'un projet (règles et prompts, réglages en option ;
+  jamais les lots), renommage, archivage. Premier projet : « Thèses et
+  mémoires » (`theses-memoires`) ; une installation d'avant les projets y est
+  migrée au démarrage. Un planificateur par projet.
+- **Services du projet** (décision du 04/12) : dans l'administration du
+  projet, chaque service (alma-checker, sudoc-checker, idref-linker,
+  dewey-classifier) est activé ou non et peut avoir sa propre adresse (vide :
+  celle de `.env` ; clés dans `.env`). Un service désactivé n'est pas appelé :
+  ses étapes sont ignorées (statut « ignorée », journalisé). Les seuils
+  restent dans les paramètres avancés, propres au projet. Un service à
+  l'interface différente (ex. idref-resolver) demandera son propre client.
 - **Buckets S3 du projet** (décision du 04/12) : l'administration liste les
   buckets du serveur MinIO de `.env` (mêmes accès) ; on y choisit les buckets
   du projet, un préfixe par bucket et le bucket affiché par défaut. Le

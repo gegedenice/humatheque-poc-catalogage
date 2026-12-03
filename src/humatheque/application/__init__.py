@@ -191,7 +191,8 @@ class Application(Administration, AdministrationRegles, Studio, Prompts, Catalog
                  regles: Regles | None = None, depot: "ingestion.Depot | None | bool" = True) -> None:
         self.reglages = reglages or reglages_par_defaut()
         self.store = store or Store(self.reglages.dossier_data / "humatheque.db")
-        self.fabrique = fabrique or (lambda regles, fournisseur: services_depuis_reglages(regles, fournisseur))
+        self.fabrique = fabrique or (lambda regles, fournisseur: services_depuis_reglages(
+            regles, fournisseur, {c: {"actif": v["actif"], "url": v["url"]} for c, v in self.services_projet().items()}))
         self.executeur = executeur or ThreadPoolExecutor(max_workers=self.reglages.max_workers)
         self._verrou = threading.Lock()
         # depot=True : stockage S3 d'après MINIO_* (None s'il n'est pas configuré)
@@ -339,6 +340,8 @@ class Application(Administration, AdministrationRegles, Studio, Prompts, Catalog
                 services.depot = ingestion.LecteurBuckets(self.depot)  # tous les buckets du projet
             services.reglages_lot = (lot.parametres if lot else {}).get("services") or {}
             services.dossier_prompts = self.reglages.dossier_prompts  # prompts du projet
+            # services désactivés pour le projet (04/12) : étapes ignorées
+            services.inactifs = {c for c, v in self.services_projet().items() if not v["actif"]}
             Workflow(services).executer(d, depuis)
         except Exception as e:  # garde-fou : un dossier ne reste jamais « en cours »
             d.routage, d.motif_arret = issues.INCIDENT, f"erreur inattendue : {e}"
