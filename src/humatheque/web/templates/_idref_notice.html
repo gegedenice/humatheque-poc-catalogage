@@ -4,4 +4,6 @@
 <span class="text-encre">{{ n.forme or "" }}</span>{% if n.dates %} · {{ n.dates }}{% endif %}
 {% for note in n.notes %}<span class="block text-encre/90 bg-tonal rounded-lg px-2 py-1 mt-1">{{ note }}</span>
 {% else %}<span class="block italic">pas de note biographique (340)</span>{% endfor %}
+{% if n.sources %}<span class="block mt-1 font-semibold text-sourdine">Sources (810)</span>
+<ul class="list-disc pl-5">{% for s in n.sources %}<li>{{ s }}</li>{% endfor %}</ul>{% endif %}
 {% endif %}

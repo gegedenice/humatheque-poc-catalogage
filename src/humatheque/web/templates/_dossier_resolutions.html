@@ -77,10 +77,10 @@
   <div class="grid gap-3 sm:grid-cols-2">
     <form method="post" action="/dossiers/{{ d.id }}/faux-positif" class="sous-carte flex flex-col gap-2">
       <p class="text-sm font-semibold">Aucune ne correspond : poursuivre</p>
-      <p class="text-xs text-sourdine">Faux positif : le traitement reprend comme si {{ "Alma" if faux_alma else "le Sudoc" }} avait répondu <span class="font-mono">{{ "no_academic_record_found" if faux_alma else "no_print_duplicate_found" }}</span>.</p>
+      <p class="text-xs text-sourdine">Le traitement reprend comme si {{ "Alma" if faux_alma else "le Sudoc" }} n'avait rien trouvé (<span class="font-mono">{{ "no_academic_record_found" if faux_alma else "no_print_duplicate_found" }}</span>).</p>
       <input type="hidden" name="service" value="{{ service }}">
-      <input class="champ champ-sm" name="commentaire" placeholder="motif (obligatoire)" required>
-      <div class="flex flex-wrap items-center gap-2">{{ champ_auteur() }}<button class="btn-principal btn-sm">Faux positif : poursuivre</button></div>
+      <input class="champ champ-sm" name="commentaire" placeholder="motif (facultatif)">
+      <div class="flex flex-wrap items-center gap-2">{{ champ_auteur() }}<button class="btn-principal btn-sm">Poursuivre</button></div>
     </form>
     <form method="post" action="/dossiers/{{ d.id }}/notice-existante" class="sous-carte flex flex-col gap-2">
       <p class="text-sm font-semibold">La notice existe déjà : terminer</p>

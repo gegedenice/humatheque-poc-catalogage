@@ -39,10 +39,13 @@
   {% elif b.cas in ("arret", "arret_a_reprendre") %}
     {% if b.etape == "alma" and d.alma %}
       {% if b.cas == "arret" and d.alma.ppn %}<p class="text-sm">Notice Alma : PPN {{ lien_ppn(d.alma.ppn) }}</p>{% endif %}
+      {# Tous les candidats renvoyés par le service (décision du 04/12), comme dans l'onglet Services #}
       {% if b.cas == "arret_a_reprendre" or not d.alma.ppn %}
-      <p class="etiquette mb-0">Notice(s) Alma candidate(s)</p>{{ table_alma(d.alma) }}{% endif %}
+      <p class="text-sm">Réponse d'alma-checker : <span class="font-mono">{{ d.alma.statut }}</span>, {{ d.alma.candidats | length }} candidat(s).</p>
+      {{ table_alma(d.alma) }}{% endif %}
     {% elif b.etape == "sudoc" and d.sudoc %}
-      <p class="etiquette mb-0">Candidat(s) Sudoc retenu(s) <span class="font-normal normal-case">({{ d.sudoc.justification }})</span></p>{{ table_sudoc(d.sudoc, retenus=True) }}
+      <p class="text-sm">Réponse de sudoc-checker : <span class="font-mono">{{ d.sudoc.statut_service }}</span>, {{ d.sudoc.candidats | length }} candidat(s).</p>
+      {{ table_sudoc(d.sudoc) }}
     {% elif b.etape == "provenance" %}
       {{ ligne_provenance(d.provenance, d.metadonnees) }}
     {% endif %}

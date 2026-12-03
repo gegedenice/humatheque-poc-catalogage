@@ -15,9 +15,9 @@
 {% macro table_sudoc(sudoc, retenus=False) -%}
   {% set lignes = (sudoc.candidats | selectattr("retenu") | list) if retenus else sudoc.candidats %}
   {% if lignes %}
-  <div class="defilant"><table class="tableau bg-white rounded-xl"><thead><tr><th>PPN</th><th>Titre</th><th>Auteur</th><th>Année</th><th>Score</th><th>Support</th><th>thesis_state</th>{% if not retenus %}<th>Retenu</th>{% endif %}</tr></thead><tbody>
+  <div class="defilant"><table class="tableau bg-white rounded-xl"><thead><tr><th>PPN</th><th>Titre</th><th>Auteur</th><th>Année</th><th>Score</th><th>Support</th><th>thesis_state</th>{% if not retenus %}<th title="score au moins égal au seuil de doublon ({{ sudoc.seuil }}) : candidat pris en compte pour la nature de la notice">Score ≥ {{ sudoc.seuil }}</th>{% endif %}</tr></thead><tbody>
   {% for c in lignes %}
-    <tr class="{% if not c.retenu %}text-sourdine{% endif %}"><td>{{ lien_ppn(c.ppn) }}</td><td class="text-xs">{{ c.titre }}</td>
+    <tr><td>{{ lien_ppn(c.ppn) }}</td><td class="text-xs">{{ c.titre }}</td>
       <td class="text-xs">{{ c.auteurs | join(", ") }}</td><td class="text-xs">{{ c.annee or "" }}</td>
       <td class="font-mono text-xs">{{ c.score }}</td><td class="text-xs">{{ c.carrier }}</td>
       <td class="font-mono text-xs">{{ c.thesis_state }}</td>{% if not retenus %}<td class="text-xs">{{ "oui" if c.retenu else "non" }}</td>{% endif %}</tr>

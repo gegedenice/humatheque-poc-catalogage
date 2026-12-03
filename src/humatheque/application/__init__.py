@@ -468,7 +468,8 @@ class Application(Administration, AdministrationRegles, Studio, Prompts, Catalog
 
         ppn = ppn.strip().upper()
         cache = self.store.notice_idref(ppn)
-        if cache and datetime.now(UTC) - cache[1] < timedelta(days=30):
+        # cache antérieur à la 810 (04/12) : notice relue
+        if cache and "sources" in cache[0] and datetime.now(UTC) - cache[1] < timedelta(days=30):
             return NoticeIdref(**cache[0])
         n = lire(ppn, self.reglages.idref_notice_url)
         if not n.erreur:

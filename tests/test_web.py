@@ -129,8 +129,8 @@ def test_resolution_par_formulaire(client, app):
     page = html.unescape(client.get(dossier).text)
     # Bilan (11/11) : étape et motif du pipeline, notice(s) candidate(s), actions sur place
     bilan = page[page.index('id="bilan"'):page.index('id="onglets-dossier"')]
-    assert "Alma : candidat Alma à vérifier" in bilan and "Notice(s) Alma candidate(s)" in bilan
-    assert "Faux positif : poursuivre" in bilan and "Confirmer : notice déjà présente" in bilan \
+    assert "Alma : candidat Alma à vérifier" in bilan and "Réponse d'alma-checker" in bilan and "off_profile_match_only" in bilan
+    assert "Aucune ne correspond : poursuivre" in bilan and "motif (facultatif)" in bilan and "Confirmer : notice déjà présente" in bilan \
         and "traité hors outil" in bilan
     assert 'id="service-alma"' in page and "Parcours du pipeline" in page \
         and "ambiguous_academic_candidate OU off_profile_match_only" in page
