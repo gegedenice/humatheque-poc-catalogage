@@ -32,8 +32,12 @@ class Reglages(BaseSettings):
     # Chemins
     racine: Path = _racine_par_defaut()
 
-    # Spécification
-    regles_dir: Path = Path("regles")
+    # Projet (décision du 04/12) : règles, prompts et données propres à chaque projet,
+    # sous projets/<id>/ et data/projets/<id>/. Par défaut : le premier projet.
+    projet: str = "theses-memoires"
+    regles_dir: Path = Path("projets/theses-memoires/regles")
+    prompts_dir: Path = Path("projets/theses-memoires/prompts")
+    data_dir: Path = Path("data/projets/theses-memoires")
 
     # Extraction VLM
     vlm_api_url: str = ""
@@ -116,9 +120,32 @@ class Reglages(BaseSettings):
     def dossier_config(self) -> Path:
         return self.racine / "config"
 
+    def _chemin(self, p: Path) -> Path:
+        return p if p.is_absolute() else self.racine / p
+
+    @property
+    def dossier_prompts(self) -> Path:
+        return self._chemin(self.prompts_dir)
+
     @property
     def dossier_data(self) -> Path:
-        return self.racine / "data"
+        """Données du projet : base SQLite, journaux."""
+        return self._chemin(self.data_dir)
+
+    @property
+    def dossier_uploads(self) -> Path:
+        """Images téléversées, communes à tous les projets (chemins absolus dans les dossiers)."""
+        return self.racine / "data" / "uploads"
+
+    @property
+    def dossier_projets(self) -> Path:
+        return self.racine / "projets"
+
+    def pour_projet(self, ident: str) -> "Reglages":
+        """Réglages d'un projet : mêmes secrets et services (.env), chemins du projet."""
+        return self.model_copy(update={"projet": ident, "regles_dir": Path("projets") / ident / "regles",
+                                       "prompts_dir": Path("projets") / ident / "prompts",
+                                       "data_dir": Path("data") / "projets" / ident})
 
 
 @lru_cache

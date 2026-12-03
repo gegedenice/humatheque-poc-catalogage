@@ -139,6 +139,21 @@ class DepotS3:
         except (S3Error, OSError, ValueError) as e:
             raise DepotIndisponible(f"bucket {self.bucket} : {e}") from e
 
+    def buckets(self) -> list[str]:
+        """Buckets accessibles avec ces accès (choix dans l'administration)."""
+        from minio.error import S3Error
+
+        try:
+            return sorted(b.name for b in self._client.list_buckets())
+        except (S3Error, OSError, ValueError) as e:
+            raise DepotIndisponible(f"liste des buckets : {e}") from e
+
+    def autre(self, bucket: str, prefixe: str) -> "DepotS3":
+        """Même serveur et mêmes accès, autre bucket ou préfixe."""
+        d = DepotS3.__new__(DepotS3)
+        d.bucket, d.prefixe, d._client = bucket, prefixe, self._client
+        return d
+
     def verifier(self) -> bool:
         from minio.error import S3Error
 
@@ -189,3 +204,32 @@ def documents_du_depot(depot: Depot) -> list[DocumentDetecte]:
     prefixe = depot.prefixe
     relatifs = [c[len(prefixe):] for c in depot.lister() if c.startswith(prefixe)]
     return constituer_documents(relatifs, vers_image=lambda c: uri(depot.bucket, prefixe + c))
+
+
+def bucket_de_uri(u: str) -> str:
+    """`s3://bucket/cle` → `bucket`."""
+    if not u.startswith("s3://"):
+        raise DepotIndisponible(f"URI S3 attendue : {u}")
+    return u[5:].split("/", 1)[0]
+
+
+class LecteurBuckets:
+    """Lit les images de tous les buckets du projet (décision du 04/12) : même serveur et
+    mêmes accès que le bucket d'origine (`.env`). Garde l'interface d'un dépôt (bucket,
+    prefixe, lire) pour le bucket d'origine, plus `lire_uri` pour n'importe quel bucket."""
+
+    def __init__(self, origine: Depot) -> None:
+        self.origine = origine
+        self.bucket, self.prefixe = origine.bucket, origine.prefixe
+
+    def lire(self, cle: str) -> bytes:
+        return self.origine.lire(cle)
+
+    def lire_uri(self, u: str) -> bytes:
+        bucket = bucket_de_uri(u)
+        if bucket == self.origine.bucket:
+            return self.origine.lire(cle_depuis_uri(u, bucket))
+        autre = getattr(self.origine, "autre", None)
+        if autre is None:
+            raise DepotIndisponible(f"bucket {bucket} non lisible")
+        return autre(bucket, "").lire(cle_depuis_uri(u, bucket))

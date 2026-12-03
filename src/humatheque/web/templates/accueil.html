@@ -2,7 +2,7 @@
 {% from "_composants.html" import badge, vide, repartition, categories %}
 {% block titre %}Accueil{% endblock %}
 {% block fil %}Accueil{% endblock %}
-{% block entete %}<h1>Catalogage assisté par IA (thèses et mémoires)</h1>{% endblock %}
+{% block entete %}<h1>Catalogage assisté par IA{% if projet %} · {{ projet.nom }}{% else %} (thèses et mémoires){% endif %}</h1>{% endblock %}
 {% block contenu %}
 {% if nouveaux_lots %}
 <div role="status" class="avis bg-incident-clair text-incident-fonce flex flex-wrap items-center gap-x-3 gap-y-1 mb-6">

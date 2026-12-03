@@ -62,6 +62,8 @@ class Services:
     dewey: ClientService
     seuil_dewey: float | None = None
     depot: Any = None  # ingestion.Depot : lit les images s3:// (None : stockage non configuré)
+    dossier_prompts: Any = None  # prompts du projet (None : projet par défaut)
+    inactifs: set[str] = field(default_factory=set)  # services désactivés pour le projet (04/12)
     # Réglages du lot (« Paramètres avancés ») : {service: {paramètre: valeur}}
     reglages_lot: dict[str, dict[str, Any]] = field(default_factory=dict)
 
@@ -73,6 +75,8 @@ class Services:
     def lire_s3(self, u: str) -> bytes:
         from humatheque.ingestion import cle_depuis_uri
 
+        if hasattr(self.depot, "lire_uri"):  # plusieurs buckets (décision du 04/12)
+            return self.depot.lire_uri(u)
         return self.depot.lire(cle_depuis_uri(u, self.depot.bucket))
 
 
@@ -126,6 +130,12 @@ class Workflow:
                 dossier.etape_arret, dossier.motif_arret = "conversion", conv.motif
                 break
             if etape.terminee:
+                continue
+            service = SERVICE_ETAPE.get(nom)
+            if service in self.services.inactifs:  # service désactivé pour le projet : étape ignorée
+                dossier.etapes[nom] = Etape(nom=nom, statut="ignoree", routage=issues.TERMINE,
+                                            motif=f"service {service} désactivé pour ce projet")
+                dossier.noter(nom, "decision", f"étape ignorée : service {service} désactivé pour ce projet")
                 continue
             suite = self._lancer(dossier, nom)
             if not suite.continuer:
@@ -190,7 +200,8 @@ class Workflow:
         decision = issues.A_REPRENDRE
         try:
             res = extraire(self.services.vlm, d.document.images, d.document.type_document,
-                           lecteur_s3=self.services.lire_s3 if self.services.depot else None)
+                           lecteur_s3=self.services.lire_s3 if self.services.depot else None,
+                           dossier_prompts=self.services.dossier_prompts)
         except ImageIllisible as e:  # dossier vide, image illisible (ING-F-008)
             d.alerter(f"document_invalide:{e}")
             return self._arret(decision, f"{_cfg()['motifs']['document_invalide']} : {e}")
@@ -429,21 +440,37 @@ class Workflow:
         return ctx
 
 
-def services_depuis_reglages(regles: Regles, fournisseur_vlm: str | None = None) -> Services:
-    """Services réels configurés par `.env`."""
+# Étape du workflow → service (désactivable par projet)
+SERVICE_ETAPE = {"alma": "alma", "sudoc": "sudoc", "idref_personnes": "idref", "idref_organisations": "idref",
+                 "dewey": "dewey"}
+
+
+def services_depuis_reglages(regles: Regles, fournisseur_vlm: str | None = None,
+                             config: dict[str, dict[str, Any]] | None = None) -> Services:
+    """Services réels configurés par `.env` ; `config` (services du projet) : adresse propre
+    et service activé ou non (un service désactivé n'est pas construit)."""
     from humatheque.extraction.fournisseurs import fournisseur
     from humatheque.ingestion import depot_depuis_reglages
 
     r = reglages()
+    config = config or {}
+    inactifs = {c for c, v in config.items() if not v.get("actif", True)}
+
+    def client(code: str, nom: str, url: str, cle: str, delai: float):
+        if code in inactifs:
+            return None
+        return ClientService(nom, (config.get(code) or {}).get("url") or url, cle, delai)
+
     return Services(
         regles=regles,
         vlm=fournisseur(fournisseur_vlm or r.vlm_fournisseur, r),
-        alma=ClientService("alma-checker", r.alma_checker_api_url, r.alma_api_key.get_secret_value(), r.http_timeout),
-        sudoc=ClientService("sudoc-checker", r.sudoc_checker_api_url, "", r.http_timeout),
-        idref=ClientService("idref-linker", r.idref_qualinka_api_url, r.idref_qualinka_api_key.get_secret_value(),
-                            r.idref_timeout),
-        dewey=ClientService("dewey-classifier", r.dewey_classification_api_url,
-                            r.classification_api_key.get_secret_value(), r.http_timeout),
+        alma=client("alma", "alma-checker", r.alma_checker_api_url, r.alma_api_key.get_secret_value(), r.http_timeout),
+        sudoc=client("sudoc", "sudoc-checker", r.sudoc_checker_api_url, "", r.http_timeout),
+        idref=client("idref", "idref-linker", r.idref_qualinka_api_url, r.idref_qualinka_api_key.get_secret_value(),
+                     r.idref_timeout),
+        dewey=client("dewey", "dewey-classifier", r.dewey_classification_api_url,
+                     r.classification_api_key.get_secret_value(), r.http_timeout),
         seuil_dewey=r.dewey_seuil,
         depot=depot_depuis_reglages(r),
+        inactifs=inactifs,
     )

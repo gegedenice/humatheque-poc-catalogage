@@ -2,6 +2,15 @@
 {% from "_reglages.html" import parametres_avances %}
 {# Dossiers du bucket S3 et dernier statut (ING-F-005) ; balayage journalisé. #}
 <div id="bucket">
+  {% if vue.buckets | length > 1 %}
+  {# Plusieurs buckets dans le projet (04/12) : choix du bucket balayé #}
+  <form class="flex flex-wrap items-center gap-2 mb-3" hx-post="/minio/balayer" hx-target="#bucket" hx-swap="outerHTML" hx-trigger="change">
+    <label class="text-[13px] text-sourdine flex items-center gap-2">Bucket
+      <select class="champ champ-sm w-auto rounded-full font-mono" name="bucket">
+        {% for b in vue.buckets %}<option value="{{ b }}" {% if b == vue.bucket %}selected{% endif %}>{{ b }}</option>{% endfor %}
+      </select></label>
+  </form>
+  {% endif %}
   {% if not vue.configure %}
     {{ vide("Stockage S3 non configuré : renseignez MINIO_ENDPOINT, MINIO_BUCKET, MINIO_ACCESS_KEY et MINIO_SECRET_KEY dans .env.") }}
   {% elif vue.erreur %}
@@ -15,6 +24,7 @@
     {{ vide("Aucun dossier sous " ~ vue.bucket ~ "/" ~ vue.prefixe ~ ".") }}
   {% else %}
   <form hx-post="/minio/lancer" hx-target="#bucket" hx-swap="outerHTML" class="flex flex-col gap-3">
+    <input type="hidden" name="bucket" value="{{ vue.bucket }}">
     <p class="text-[13px] text-sourdine"><span class="font-mono">{{ vue.bucket }}/{{ vue.prefixe }}</span> · {{ vue.dossiers | length }} dossier(s), {{ vue.dossiers | selectattr("nouveau") | list | length }} nouveau(x) · type déterminé par le dossier TH / MM</p>
     <ul class="max-h-80 overflow-y-auto -mx-1 px-1">
       {% for l in vue.dossiers %}{% set d = l.document %}

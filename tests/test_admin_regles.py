@@ -199,7 +199,8 @@ def test_page_prompts_et_correspondances(client):
 def test_modifier_un_prompt(client, app, tmp_path):
     import shutil
     from conftest import RACINE
-    shutil.copytree(RACINE / "config", tmp_path / "config")  # ne pas écrire dans le dépôt
+    shutil.copytree(RACINE / "projets" / "theses-memoires" / "prompts",
+                    tmp_path / "projets" / "theses-memoires" / "prompts")  # ne pas écrire dans le dépôt
     p = app.prompt("extraction_these.txt")
     texte = p.texte.replace("Return ONLY valid JSON.", "Return ONLY valid JSON, nothing else.")
     r = client.post("/admin/prompts", data={"nom": p.nom, "texte": texte, **AUTEUR})
@@ -208,7 +209,7 @@ def test_modifier_un_prompt(client, app, tmp_path):
     assert app.journal_prompts()[0]["auteur"] == "Camille"
     r = client.post("/admin/prompts", data={"nom": p.nom, "texte": "pas de schéma", **AUTEUR})
     assert r.status_code == 422 and "aucun schéma JSON" in _txt(r) and "pas de schéma" in _txt(r)
-    assert (tmp_path / "config" / "prompts" / "archives").is_dir()
+    assert (tmp_path / "projets" / "theses-memoires" / "prompts" / "archives").is_dir()
 
 
 # ---------------------------------------------------------------- alertes affichées

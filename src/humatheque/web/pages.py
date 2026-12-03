@@ -18,13 +18,27 @@ COOKIE_AUTEUR = "catalogueur"
 
 
 def _app(request: Request) -> Application:
-    return request.app.state.application
+    from humatheque.web import application_courante
+
+    return application_courante(request)
+
+
+def _plan(request: Request):
+    from humatheque.web import planificateur_courant
+
+    return planificateur_courant(request)
 
 
 def _rendre(request: Request, gabarit: str, **contexte):
     contexte.setdefault("auteur", request.cookies.get(COOKIE_AUTEUR, ""))
     # Liste de l'administration : sélecteur « Catalogueur » de toutes les pages (01/12)
     contexte.setdefault("catalogueurs", _app(request).catalogueurs())
+    # Projets (04/12) : sélecteur du bandeau
+    from humatheque.web import projet_courant
+
+    reg = request.app.state.registre
+    contexte.setdefault("projets", reg.projets())
+    contexte.setdefault("projet", reg.projet(projet_courant(request)))
     return gabarits.TemplateResponse(request, gabarit, contexte)
 
 
@@ -106,6 +120,53 @@ async def creer_lot(
         (ligne,) = a.store.lignes_du_lot(lot.id)
         return _rediriger(f"/dossiers/{ligne.id}")
     return _rediriger(f"/lots/{lot.id}")
+
+
+# ---------------------------------------------------------------- projets (04/12)
+@routeur.post("/projet")
+def projet_choisi(request: Request, projet: Annotated[str, Form()], retour: Annotated[str, Form()] = "/"):
+    """Projet courant (bandeau) : mémorisé dans le navigateur ; retour à l'accueil du projet."""
+    from humatheque.web import COOKIE_PROJET
+
+    if request.app.state.registre.projet(projet) is None:
+        raise Introuvable(f"projet {projet}")
+    r = RedirectResponse(retour if retour.startswith("/") and not retour.startswith("//") else "/", status_code=303)
+    r.set_cookie(COOKIE_PROJET, projet, max_age=3600 * 24 * 365, samesite="lax")
+    return r
+
+
+def _vue_projets(request: Request) -> list[dict]:
+    reg = request.app.state.registre
+    vue = []
+    for p in reg.projets(archives=True):
+        s = reg.application(p.id).synthese_accueil() if not p.archive else {}
+        vue.append({"projet": p, "synthese": s})
+    return vue
+
+
+@routeur.get("/projets")
+def projets(request: Request):
+    return _rendre(request, "projets.html", vue=_vue_projets(request))
+
+
+@routeur.post("/projets")
+def projet_creer(request: Request, id: Annotated[str, Form()], nom: Annotated[str, Form()],
+                 source: Annotated[str, Form()] = "", reglages: Annotated[str, Form()] = ""):
+    """Nouveau projet, copié d'un projet existant (règles, prompts ; réglages en option)."""
+    from humatheque.web import COOKIE_PROJET
+
+    p = request.app.state.registre.creer(id, nom, source or None, reglages == "1")
+    r = RedirectResponse("/admin", status_code=303)
+    r.set_cookie(COOKIE_PROJET, p.id, max_age=3600 * 24 * 365, samesite="lax")
+    return r
+
+
+@routeur.post("/projets/{ident}")
+def projet_modifier(request: Request, ident: str, nom: Annotated[str, Form()] = "",
+                    description: Annotated[str | None, Form()] = None, archive: Annotated[str, Form()] = ""):
+    request.app.state.registre.modifier(ident, nom=nom or None, description=description,
+                                        archive={"1": True, "0": False}.get(archive))
+    return _rediriger("/projets")
 
 
 # ---------------------------------------------------------------- recherche globale (04/12)
@@ -395,18 +456,18 @@ def fichier(request: Request, chemin: str):
 
 # ---------------------------------------------------------------- stockage S3 (SPEC §3.1)
 @routeur.post("/minio/balayer")
-def balayer(request: Request):
-    """Liste les dossiers du bucket et leur dernier statut (balayage journalisé)."""
+def balayer(request: Request, bucket: Annotated[str, Form()] = ""):
+    """Liste les dossiers d'un bucket du projet et leur dernier statut (balayage journalisé)."""
     a = _app(request)
-    return _rendre(request, "_minio.html", vue=a.balayer("manuel"), fournisseurs=a.accueil().fournisseurs,
+    return _rendre(request, "_minio.html", vue=a.balayer("manuel", bucket or None), fournisseurs=a.accueil().fournisseurs,
                    reglables=a.reglables())
 
 
 @routeur.post("/minio/lancer")
 async def lancer_selection(request: Request, dossiers: Annotated[list[str] | None, Form()] = None,
-                           fournisseur: Annotated[str, Form()] = ""):
+                           fournisseur: Annotated[str, Form()] = "", bucket: Annotated[str, Form()] = ""):
     lot = _app(request).lancer_selection(dossiers or [], fournisseur or None,
-                                         reglages=await _reglages_formulaire(request))
+                                         reglages=await _reglages_formulaire(request), bucket=bucket or None)
     if request.headers.get("HX-Request"):
         r = Response(status_code=204)
         r.headers["HX-Redirect"] = f"/lots/{lot.id}"
@@ -426,16 +487,21 @@ def evenements_s3(request: Request, jeton: str = ""):
     après le délai de stabilisation. Protégée par le jeton affiché dans /admin."""
     import hmac
 
-    a = _app(request)
-    ev = a.reglages_admin().declencheurs.evenements
+    # Le projet est celui dont le jeton correspond (un jeton par projet, 04/12)
+    fourni = jeton or request.headers.get("Authorization", "").removeprefix("Bearer ")
+    reg = request.app.state.registre
+    for ident, a in reg.applications().items():
+        ev = a.reglages_admin().declencheurs.evenements
+        if fourni and ev.jeton and hmac.compare_digest(fourni, ev.jeton):
+            if not ev.actif:
+                return Response("Déclencheur « évènements S3 » désactivé (page Administration).", status_code=403)
+            request.app.state.planificateurs(ident).signaler_evenement()
+            return Response(f"Évènement pris en compte (projet {ident}) : traitement après {ev.delai_secondes} s "
+                            "sans nouvel évènement.", status_code=202)
+    ev = _app(request).reglages_admin().declencheurs.evenements
     if not ev.actif:
         return Response("Déclencheur « évènements S3 » désactivé (page Administration).", status_code=403)
-    fourni = jeton or request.headers.get("Authorization", "").removeprefix("Bearer ")
-    if not ev.jeton or not hmac.compare_digest(fourni, ev.jeton):
-        return Response("Jeton absent ou invalide.", status_code=401)
-    request.app.state.planificateur.signaler_evenement()
-    return Response(f"Évènement pris en compte : traitement après {ev.delai_secondes} s sans nouvel évènement.",
-                    status_code=202)
+    return Response("Jeton absent ou invalide.", status_code=401)
 
 
 # ---------------------------------------------------------------- administration (étape 8)
@@ -443,8 +509,10 @@ def evenements_s3(request: Request, jeton: str = ""):
 def administration(request: Request):
     a = _app(request)
     return _rendre(request, "admin.html", reglages=a.reglages_admin(), reglables=a.reglables(),
-                   inference=a.inference_services(),
-                   fournisseurs=a.accueil().fournisseurs, vlm=a.fournisseurs_vlm(), etat=request.app.state.planificateur.etat(),
+                   inference=a.inference_services(), services_projet=a.services_projet(),
+                   buckets_projet=a.buckets_projet(), bucket_affiche=a.bucket_affiche(),
+                   buckets_accessibles=a.buckets_accessibles(),
+                   fournisseurs=a.accueil().fournisseurs, vlm=a.fournisseurs_vlm(), etat=_plan(request).etat(),
                    s3=a.depot is not None, base=str(request.base_url).rstrip("/"),
                    mot_de_passe=bool(a.reglages.mot_de_passe.get_secret_value()))
 
@@ -535,6 +603,29 @@ def sante(request: Request):
     return _rendre(request, "_sante.html", sante=_app(request).sante())
 
 
+@routeur.post("/admin/services-projet")
+async def services_projet(request: Request):
+    """Services du projet : actif.<code> (case), url.<code> (vide : adresse de .env)."""
+    from humatheque.application.administration import SERVICES_PROJET
+
+    f = await request.form()
+    valeurs = {code: {"actif": f.get(f"actif.{code}") == "1", "url": str(f.get(f"url.{code}") or "")}
+               for code, _, _ in SERVICES_PROJET}
+    auteur = _auteur(str(f.get("auteur") or ""))
+    _app(request).enregistrer_services_projet(valeurs, auteur)
+    return _rediriger("/admin#services-projet", auteur)
+
+
+@routeur.post("/admin/buckets")
+async def buckets(request: Request):
+    """Buckets du projet (cases bucket.<nom>, préfixe.<nom>) et bucket affiché par défaut."""
+    f = await request.form()
+    choisis = [{"bucket": str(v), "prefixe": str(f.get(f"prefixe.{v}") or "")} for v in f.getlist("bucket")]
+    auteur = _auteur(str(f.get("auteur") or ""))
+    _app(request).enregistrer_buckets(choisis, str(f.get("actif") or ""), auteur)
+    return _rediriger("/admin#buckets", auteur)
+
+
 @routeur.post("/admin/catalogueurs")
 async def catalogueurs(request: Request):
     """Liste des catalogueurs (lignes c.<i>.nom / c.<i>.email, c.<i>.retirer)."""
@@ -596,7 +687,7 @@ def jeton(request: Request, auteur: Annotated[str, Form()]):
 @routeur.post("/admin/tick")
 def tick(request: Request):
     """Exécute un tour du planificateur tout de suite (essai)."""
-    resultat = request.app.state.planificateur.tick()
+    resultat = _plan(request).tick()
     return _rediriger("/admin")
 
 

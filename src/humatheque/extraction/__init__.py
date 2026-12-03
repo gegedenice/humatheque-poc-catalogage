@@ -57,9 +57,10 @@ class ResultatExtraction(BaseModel):
     appels: list[Appel] = Field(default_factory=list)
 
 
-def charger_prompt(type_document: str) -> Prompt:
+def charger_prompt(type_document: str, dossier=None) -> Prompt:
+    """Prompt du projet (`dossier`), à défaut celui du projet par défaut."""
     nom = f"extraction_{type_document}.txt"
-    chemin = reglages().dossier_config / "prompts" / nom
+    chemin = (dossier if dossier is not None and (dossier / nom).is_file() else reglages().dossier_prompts) / nom
     texte = chemin.read_text(encoding="utf-8")
     return Prompt(nom=nom, empreinte=hashlib.sha256(texte.encode("utf-8")).hexdigest()[:12], texte=texte)
 
@@ -94,10 +95,10 @@ def consolider(extraits: list[dict[str, Any]]) -> tuple[dict[str, Any], list[str
 
 def extraire(fournisseur: FournisseurVLM, images: list[str | bytes], type_document: str,
              strategie: Literal["requete_unique", "par_image"] | None = None,
-             lecteur_s3=None) -> ResultatExtraction:
+             lecteur_s3=None, dossier_prompts=None) -> ResultatExtraction:
     r = reglages()
     strategie = strategie or r.vlm_strategie
-    prompt = charger_prompt(type_document)
+    prompt = charger_prompt(type_document, dossier_prompts)
     if not images:
         raise DocumentSansImage("dossier sans image")
     donnees = [compresser(lire(i, r.http_timeout, lecteur_s3=lecteur_s3), r.vlm_image_max_size,

@@ -30,6 +30,16 @@ Role attribution rules:
   "jury_president": "ONLY the person explicitly identified as president/chair of the jury. Null if not explicitly stated.",
   "reviewers": "List of ONLY official reviewers/rapporteurs explicitly identified as such.",
   "committee_members": "List of persons explicitly listed as jury or committee members whose role is not explicitly identified as president/chair or reviewer/rapporteur. Include unlabeled persons here.",
+  "abstract": "Abstract of the thesis, if present",
+  "abstract": "Abstract of the thesis, if present",
+  "abstract": "Abstract of the thesis, if present",
+  "abstract": "Abstract of the thesis, if present",
+  "abstract": "Abstract of the thesis, if present",
+  "abstract": "Abstract of the thesis, if present",
+  "abstract": "Abstract of the thesis, if present",
+  "abstract": "Abstract of the thesis, if present",
+  "abstract": "Abstract of the thesis, if present",
+  "abstract": "Abstract of the thesis, if present",
   "language": "Language in ISO 639-3 codes. Example: fre, eng, ita...",
   "confidence": "Confidence score between 0.0 and 1.0 reflecting certainty based only on explicitly visible evidence on the page"
 }

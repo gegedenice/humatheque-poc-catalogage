@@ -77,6 +77,14 @@ class Sante(BaseModel):
     detail: str = ""
 
 
+# Services d'un projet (décision du 04/12) : activé ou non, adresse propre (vide : celle de
+# .env). Les clés restent dans .env. Un service désactivé fait ignorer ses étapes.
+SERVICES_PROJET = [("alma", "alma-checker", "alma_checker_api_url"),
+                   ("sudoc", "sudoc-checker", "sudoc_checker_api_url"),
+                   ("idref", "idref-linker", "idref_qualinka_api_url"),
+                   ("dewey", "dewey-classifier", "dewey_classification_api_url")]
+
+
 class Administration:
     """Cas d'usage d'administration (mélangés à `Application`)."""
 
@@ -213,14 +221,42 @@ class Administration:
         r.declencheurs.evenements.jeton = secrets.token_urlsafe(24)
         return self.modifier_reglages_admin(r, auteur)
 
+    # -------------------------------------------------------------- services du projet
+    def services_projet(self: "Application") -> dict[str, dict[str, Any]]:
+        enregistre = self.store.reglage_admin("services")
+        choix = enregistre[0] if enregistre else {}
+        sortie = {}
+        for code, nom, attribut in SERVICES_PROJET:
+            c = choix.get(code) or {}
+            defaut = getattr(self.reglages, attribut) or ""
+            sortie[code] = {"nom": nom, "actif": c.get("actif", True), "url": c.get("url") or "",
+                            "url_defaut": defaut, "url_effective": c.get("url") or defaut}
+        return sortie
+
+    def enregistrer_services_projet(self: "Application", valeurs: dict[str, dict[str, Any]], auteur: str):
+        from humatheque.application import ActionImpossible
+
+        if not auteur.strip():
+            raise ActionImpossible("Indiquez votre nom pour journaliser la modification.")
+        propres = {}
+        for code, nom, _ in SERVICES_PROJET:
+            v = valeurs.get(code) or {}
+            url = (v.get("url") or "").strip().rstrip("/")
+            if url and not url.startswith(("http://", "https://")):
+                raise ActionImpossible(f"{nom} : adresse http(s):// attendue")
+            propres[code] = {"actif": bool(v.get("actif")), "url": url}
+        self.store.ecrire_reglage_admin("services", propres, auteur.strip())
+        return self.services_projet()
+
     # -------------------------------------------------------------- santé
     def sante(self: "Application") -> list[Sante]:
-        """Contrôles indépendants, en parallèle, avec un délai court."""
-        controles = [self._sante_service(n, u) for n, u in (
-            ("alma-checker", self.reglages.alma_checker_api_url),
-            ("sudoc-checker", self.reglages.sudoc_checker_api_url),
-            ("idref-linker", self.reglages.idref_qualinka_api_url),
-            ("dewey-classifier", self.reglages.dewey_classification_api_url))]
+        """Contrôles indépendants, en parallèle, avec un délai court ; services du projet."""
+        controles = []
+        for s in self.services_projet().values():
+            if s["actif"]:
+                controles.append(self._sante_service(s["nom"], s["url_effective"]))
+            else:
+                controles.append(lambda s=s: Sante(composant=s["nom"], detail="désactivé pour ce projet"))
         controles += [self._sante_vlm, self._sante_s3, self._sante_spec]
         with ThreadPoolExecutor(max_workers=len(controles)) as ex:
             return list(ex.map(lambda f: f(), controles))

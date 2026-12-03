@@ -3,7 +3,8 @@
 Application web qui prend un document de thèse ou de mémoire (une ou plusieurs
 images, téléversées, par URL ou depuis le bucket MinIO) et produit une notice
 UNIMARC, ou s'arrête avec un rapport expliquant pourquoi.
-Les règles de catalogage ne sont PAS dans le code : elles sont dans `regles/`
+Les règles de catalogage ne sont PAS dans le code : elles sont dans
+`projets/<id>/regles/` (un dossier par projet ; `regles/` ci-dessous désigne celui-là)
 (YAML écrits par le studio de catalogage : `variables.yaml` ; `pipeline.yaml`,
 les étapes Alma → provenance → Sudoc → IdRef → Dewey → création (ordre réglable dans
 chaque groupe, c'est l'ordre d'exécution), chacune avec

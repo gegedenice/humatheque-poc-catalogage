@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% from "_composants.html" import vide %}
+{% block titre %}Projets{% endblock %}
+{% block fil %}<a class="text-sourdine" href="/">Accueil</a> › projets{% endblock %}
+{% block entete %}<h1>Projets</h1>{% endblock %}
+{% block contenu %}
+{# Projets de l'instance (décision du 04/12) : chacun a ses règles, prompts, réglages
+   d'administration, catalogueurs, buckets et lots. Accès identique pour tous. #}
+<p class="text-sm text-sourdine mb-6 max-w-3xl">Chaque projet a ses propres règles de catalogage, prompts, réglages d'administration (services, modèles, seuils, déclencheurs), catalogueurs, buckets S3 et lots. Le projet courant se choisit dans le bandeau ; les secrets de <span class="font-mono">.env</span> sont communs.</p>
+<div class="grid gap-4 grid-cols-[repeat(auto-fill,minmax(320px,1fr))] mb-8">
+  {% for v in vue %}{% set p = v.projet %}
+  <section class="carte flex flex-col gap-3 {% if p.archive %}opacity-70{% endif %}">
+    <div class="flex items-start justify-between gap-2">
+      <div><h2 class="mb-0">{{ p.nom }}</h2><span class="font-mono text-xs text-sourdine">{{ p.id }}</span></div>
+      {% if p.archive %}<span class="puce bg-rail text-encre">archivé</span>
+      {% elif projet and p.id == projet.id %}<span class="puce bg-primaire-clair text-primaire-fonce">projet courant</span>{% endif %}
+    </div>
+    {% if p.description %}<p class="text-sm text-sourdine">{{ p.description }}</p>{% endif %}
+    {% if v.synthese %}<p class="text-sm">{{ v.synthese.lots }} lot(s) · {{ v.synthese.documents }} document(s) · {{ v.synthese.a_reprendre }} à reprendre</p>{% endif %}
+    <div class="flex flex-wrap items-center gap-2">
+      {% if not p.archive %}
+      <form method="post" action="/projet" hx-boost="false"><input type="hidden" name="projet" value="{{ p.id }}">
+        <button class="btn-principal btn-sm">Ouvrir</button></form>
+      {% endif %}
+      <details class="text-sm"><summary class="cursor-pointer text-primaire font-medium">Modifier</summary>
+        <form method="post" action="/projets/{{ p.id }}" class="flex flex-col gap-2 mt-2">
+          <input class="champ champ-sm" name="nom" value="{{ p.nom }}" aria-label="Nom du projet">
+          <input class="champ champ-sm" name="description" value="{{ p.description }}" placeholder="description" aria-label="Description">
+          <label class="text-xs text-sourdine flex items-center gap-2">Statut
+            <select class="champ champ-sm w-auto" name="archive"><option value="0" {% if not p.archive %}selected{% endif %}>actif</option>
+              <option value="1" {% if p.archive %}selected{% endif %}>archivé (masqué du bandeau)</option></select></label>
+          <button class="btn btn-sm self-start">Enregistrer</button>
+        </form></details>
+    </div>
+  </section>
+  {% endfor %}
+</div>
+
+<section class="carte max-w-3xl" id="nouveau-projet">
+  <h2>Nouveau projet</h2>
+  <form method="post" action="/projets" class="grid gap-3 sm:grid-cols-2">
+    <label class="block"><span class="etiquette">Nom</span><input class="champ" name="nom" required placeholder="Mémoires de master"></label>
+    <label class="block"><span class="etiquette">Identifiant (minuscules, chiffres, tirets)</span><input class="champ font-mono" name="id" required pattern="[a-z0-9][a-z0-9-]{1,40}" placeholder="memoires-master"></label>
+    <label class="block"><span class="etiquette">À partir du projet</span>
+      <select class="champ" name="source">{% for v in vue if not v.projet.archive %}<option value="{{ v.projet.id }}">{{ v.projet.nom }}</option>{% endfor %}</select></label>
+    <label class="flex items-center gap-2 text-sm self-end pb-2"><input type="checkbox" class="accent-primaire" name="reglages" value="1" checked> copier aussi ses réglages d'administration (services, modèles, seuils, catalogueurs, buckets)</label>
+    <p class="text-xs text-sourdine sm:col-span-2">Les règles et les prompts du projet choisi sont copiés (sans leurs archives) ; les lots ne le sont jamais. Le nouveau projet devient le projet courant et s'ouvre sur son administration.</p>
+    <button class="btn-principal sm:col-span-2 justify-self-start">Créer le projet</button>
+  </form>
+</section>
+{% endblock %}
