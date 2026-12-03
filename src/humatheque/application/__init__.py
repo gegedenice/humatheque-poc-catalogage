@@ -21,7 +21,7 @@ from typing import Any
 
 from humatheque.application.vues import (
     Accueil, Bilan, ChampVue, DossierBucket, EntreeLot, EtapeVue, EtatSpec, Historique, ImageVue, Indicateurs,
-    LigneException, LigneJournal, Reglable, ResumeLot, VueApercu, VueBucket, VueDossier, VueLot, VueLots, VueNotice, resume_version,
+    LigneException, LigneJournal, Reglable, ResultatRecherche, ResumeLot, VueApercu, VueBucket, VueDossier, VueLot, VueLots, VueNotice, resume_version,
 )
 from humatheque import issues
 from humatheque.application.catalogueurs import Catalogueurs
@@ -424,7 +424,7 @@ class Application(Administration, AdministrationRegles, Studio, Prompts, Catalog
                        archivables=0 if etat == "archives" else
                        sum(1 for r in resumes if not r.en_cours and not r.indicateurs.en_attente))
 
-    def vue_lot(self, lot_id: str, filtre: str = "tous", q: str = "", assigne: str = "") -> VueLot:
+    def vue_lot(self, lot_id: str, filtre: str = "tous", q: str = "", assigne: str = "", etape: str = "") -> VueLot:
         """Un lot : indicateurs, et la liste de ses documents filtrée par catégorie
         (FILTRES) et par recherche ; à reprendre d'abord, puis incidents, puis terminés."""
         lot = self.store.lot(lot_id)
@@ -434,24 +434,32 @@ class Application(Administration, AdministrationRegles, Studio, Prompts, Catalog
             filtre = "tous"
         dossiers = self.store.dossiers_du_lot(lot_id)
         ordre = {c: i for i, c in enumerate(CATEGORIES)}
-        file, total = [], 0
+        file, total, etapes_possibles = [], 0, {}
         for ligne, d in dossiers:
             c = categorie(ligne.etat, d)
-            if c == "en_cours" or (FILTRES[filtre] and c not in FILTRES[filtre]):
+            if c == "en_cours":
                 continue
-            if assigne and not (d.assignation and d.assignation.a == assigne):
+            ouvertes_ = [e for e in d.exceptions if not e.resolue]
+            etape_d = d.etape_arret or (ouvertes_[0].etape if ouvertes_ else None)
+            if etape_d:
+                etapes_possibles[etape_d] = LIBELLES_ETAPES.get(etape_d, etape_d)
+            if FILTRES[filtre] and c not in FILTRES[filtre]:
+                continue
+            a_qui = d.assignation.a if d.assignation else None
+            if assigne and (a_qui is not None if assigne == "-" else a_qui != assigne):
+                continue
+            if etape and etape_d != etape:
                 continue
             total += 1
             if not correspond(q, d):
                 continue
-            ouvertes = [e for e in d.exceptions if not e.resolue]
-            etape = d.etape_arret or (ouvertes[0].etape if ouvertes else None)
+            ouvertes = ouvertes_
             motif = d.motif_arret or ("; ".join(e.objet + " : " + e.motif for e in ouvertes[:2]) if ouvertes else None)
             if c in ("creee", "convertie") and not motif:
                 motif = d.decision.motif if d.decision else None
             file.append(LigneException(
                 dossier_id=d.id, document_id=d.document.id, titre=(d.metadonnees or {}).get("title"),
-                etape=etape, etape_libelle=LIBELLES_ETAPES.get(etape or "", etape), motif=motif,
+                etape=etape_d, etape_libelle=LIBELLES_ETAPES.get(etape_d or "", etape_d), motif=motif,
                 routage=d.routage or issues.TERMINE, traite=d.cloture is not None,
                 repris=any(e.type == "resolution" for e in d.journal), nb_exceptions=len(ouvertes),
                 categorie=c, auteur=_auteur(d), assigne=d.assignation.a if d.assignation else None))
@@ -459,7 +467,31 @@ class Application(Administration, AdministrationRegles, Studio, Prompts, Catalog
         return VueLot(lot=lot, indicateurs=self._indicateurs(dossiers), en_cours=lot.termine_le is None,
                       filtre=filtre, file=file, journal=self._journal_lot(lot, dossiers),
                       etapes=self._avancement(dossiers), q=q.strip(), total_filtre=total, assigne=assigne,
+                      etape=etape, etapes_possibles=dict(sorted(etapes_possibles.items(),
+                                                                key=lambda x: ordre_etapes(list(self.regles.etapes)).index(x[0])
+                                                                if x[0] in ordre_etapes(list(self.regles.etapes)) else 99)),
                       libelle=libelle_lot(lot, [d.document.id for _, d in dossiers]))
+
+    def rechercher(self, q: str, archives: bool = False, limite: int = 200) -> list[ResultatRecherche]:
+        """Recherche dans tous les lots (titre, chemin, auteur, PPN), les plus récents d'abord ;
+        `archives` : inclure les lots archivés."""
+        if not q.strip():
+            return []
+        resultats = []
+        for lot in self.store.lots(10000, archives=None if archives else False):
+            dossiers = self.store.dossiers_du_lot(lot.id)
+            libelle = None
+            for ligne, d in dossiers:
+                if not correspond(q, d):
+                    continue
+                libelle = libelle or libelle_lot(lot, [x.document.id for _, x in dossiers])
+                resultats.append(ResultatRecherche(
+                    dossier_id=d.id, document_id=d.document.id, titre=(d.metadonnees or {}).get("title"),
+                    auteur=_auteur(d), lot_id=lot.id, lot_libelle=libelle, categorie=categorie(ligne.etat, d),
+                    assigne=d.assignation.a if d.assignation else None, archive=lot.archive_le is not None))
+                if len(resultats) >= limite:
+                    return resultats
+        return resultats
 
     def notice_idref(self, ppn: str):
         """Notice IdRef d'un PPN proposé (forme, dates, 340), pour aider au choix ; en cache
@@ -468,7 +500,8 @@ class Application(Administration, AdministrationRegles, Studio, Prompts, Catalog
 
         ppn = ppn.strip().upper()
         cache = self.store.notice_idref(ppn)
-        if cache and datetime.now(UTC) - cache[1] < timedelta(days=30):
+        # cache antérieur à la 810 (04/12) : notice relue
+        if cache and "sources" in cache[0] and datetime.now(UTC) - cache[1] < timedelta(days=30):
             return NoticeIdref(**cache[0])
         n = lire(ppn, self.reglages.idref_notice_url)
         if not n.erreur:

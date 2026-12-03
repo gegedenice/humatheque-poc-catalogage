@@ -125,7 +125,9 @@ class VueLot(BaseModel):
     q: str = Field("", description="recherche dans la liste (titre, chemin, auteur, PPN)")
     libelle: str = ""
     total_filtre: int = Field(0, description="documents de la catégorie avant recherche")
-    assigne: str = Field("", description="filtre : documents assignés à ce catalogueur")
+    assigne: str = Field("", description="filtre : documents assignés à ce catalogueur (« - » : non assignés)")
+    etape: str = Field("", description="filtre : étape d'arrêt ou de la reprise")
+    etapes_possibles: dict[str, str] = Field(default_factory=dict, description="étapes présentes (code → libellé)")
 
 
 class EtapeVue(BaseModel):
@@ -260,3 +262,16 @@ class VueBucket(BaseModel):
     prefixe: str | None = None
     erreur: str | None = None
     dossiers: list[DossierBucket] = Field(default_factory=list)
+
+
+class ResultatRecherche(BaseModel):
+    """Un document trouvé par la recherche dans tous les lots (décision du 04/12)."""
+    dossier_id: str
+    document_id: str
+    titre: str | None
+    auteur: str | None
+    lot_id: str
+    lot_libelle: str
+    categorie: str
+    assigne: str | None = None
+    archive: bool = False

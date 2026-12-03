@@ -108,6 +108,14 @@ async def creer_lot(
     return _rediriger(f"/lots/{lot.id}")
 
 
+# ---------------------------------------------------------------- recherche globale (04/12)
+@routeur.get("/recherche")
+def recherche(request: Request, q: str = "", archives: str = ""):
+    """Documents de tous les lots (titre, chemin, auteur, PPN)."""
+    return _rendre(request, "recherche.html", q=q.strip(), archives=archives == "1",
+                   resultats=_app(request).rechercher(q, archives == "1"))
+
+
 # ---------------------------------------------------------------- catalogueur courant
 @routeur.post("/catalogueur")
 def catalogueur_courant(request: Request, auteur: Annotated[str, Form()] = "", retour: Annotated[str, Form()] = "/"):
@@ -141,30 +149,31 @@ def lots(request: Request, etat: str = "", declencheur: str = "", type_document:
 
 # ---------------------------------------------------------------- lot (mode 2)
 @routeur.get("/lots/{lot_id}")
-def lot(request: Request, lot_id: str, filtre: str = "tous", q: str = "", assigne: str = "",
+def lot(request: Request, lot_id: str, filtre: str = "tous", q: str = "", assigne: str = "", etape: str = "",
         prevenir: str = "", ids: str = ""):
     a = _app(request)
     # Après une assignation : lien « Prévenir par mail » (mailto, messagerie de l'utilisateur)
     lien = a.lien_prevenir(prevenir, [i for i in ids.split(",") if i], str(request.base_url)) if prevenir else None
-    return _rendre(request, "lot.html", vue=a.vue_lot(lot_id, filtre, q, assigne),
+    return _rendre(request, "lot.html", vue=a.vue_lot(lot_id, filtre, q, assigne, etape),
                    prevenir=prevenir, lien_prevenir=lien, nb_prevenir=len([i for i in ids.split(",") if i]))
 
 
 @routeur.get("/lots/{lot_id}/fragment")
-def lot_fragment(request: Request, lot_id: str, filtre: str = "tous", q: str = "", assigne: str = ""):
+def lot_fragment(request: Request, lot_id: str, filtre: str = "tous", q: str = "", assigne: str = "", etape: str = ""):
     """Liste des documents + journal, indicateurs et bandeau en hx-swap-oob (rafraîchissement)."""
-    return _rendre(request, "_lot_fragment.html", vue=_app(request).vue_lot(lot_id, filtre, q, assigne), oob=True)
+    return _rendre(request, "_lot_fragment.html", vue=_app(request).vue_lot(lot_id, filtre, q, assigne, etape), oob=True)
 
 
 @routeur.get("/lots/{lot_id}/documents")
-def lot_documents(request: Request, lot_id: str, filtre: str = "tous", q: str = "", assigne: str = ""):
+def lot_documents(request: Request, lot_id: str, filtre: str = "tous", q: str = "", assigne: str = "",
+                  etape: str = ""):
     """Liste des documents seule (filtres et recherche), sans toucher au champ de recherche ;
     l'adresse de la page suit le filtre et la recherche (HX-Push-Url)."""
     from urllib.parse import urlencode
 
-    r = _rendre(request, "_lot_documents.html", vue=_app(request).vue_lot(lot_id, filtre, q, assigne))
+    r = _rendre(request, "_lot_documents.html", vue=_app(request).vue_lot(lot_id, filtre, q, assigne, etape))
     params = {k: v for k, v in {"filtre": filtre if filtre != "tous" else "", "q": q.strip(),
-                                "assigne": assigne}.items() if v}
+                                "assigne": assigne, "etape": etape}.items() if v}
     r.headers["HX-Push-Url"] = f"/lots/{lot_id}" + (f"?{urlencode(params)}" if params else "")
     return r
 

@@ -148,9 +148,7 @@ def test_faux_positif_alma_reprise(workflow):  # ALM-SUD-006
     routes = simuler(alma=sim.alma("off_profile_match_only", ppn="111"))
     d = workflow.executer(dossier())
     assert (d.routage, d.decision.situation) == ("à reprendre", ALMA_INCERTAIN)
-    with pytest.raises(ResolutionImpossible):
-        declarer_faux_positif(d, "alma", "", auteur="cat")
-    declarer_faux_positif(d, "alma", "notice d'un autre ouvrage", auteur="cat")
+    declarer_faux_positif(d, "alma", "", auteur="cat")  # motif facultatif (04/12)
     workflow.executer(d)
     assert d.etat_alma == "no_academic_record_found" and d.decision.situation == "Création de la notice › type = these ET ephe = oui" and d.notice is not None
     assert routes["alma"].call_count == 1 and routes["sudoc"].call_count == 1

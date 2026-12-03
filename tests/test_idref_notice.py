@@ -18,6 +18,8 @@ XML = """<?xml version="1.0" encoding="UTF-8"?>
   <datafield tag="200" ind1=" " ind2="1"><subfield code="a">Jorland</subfield><subfield code="b">Gérard</subfield><subfield code="f">1952-2020</subfield></datafield>
   <datafield tag="340" ind1=" " ind2=" "><subfield code="a">Historien des sciences. Directeur de recherche au CNRS</subfield></datafield>
   <datafield tag="340" ind1=" " ind2=" "><subfield code="a">Directeur d'études à l'EHESS</subfield></datafield>
+  <datafield tag="810" ind1=" " ind2=" "><subfield code="a">La raison du vivant / G. Jorland, 1992</subfield><subfield code="b">p. de t. (Gérard Jorland)</subfield></datafield>
+  <datafield tag="810" ind1=" " ind2=" "><subfield code="a">BN Cat. gén. 1960-1969</subfield></datafield>
 </record>"""
 
 
@@ -25,6 +27,7 @@ def test_analyser_notice():
     n = analyser("026940345", XML)
     assert n.forme == "Jorland, Gérard (1952-2020)" and n.dates == "1952-2020"
     assert n.notes == ["Historien des sciences. Directeur de recherche au CNRS", "Directeur d'études à l'EHESS"]
+    assert n.sources == ["La raison du vivant / G. Jorland, 1992 : p. de t. (Gérard Jorland)", "BN Cat. gén. 1960-1969"]
 
 
 @respx.mock
@@ -51,7 +54,7 @@ def test_fragment_et_cache(tmp_path):
     route = respx.get("https://idref.test/026940345.xml").respond(200, content=XML.encode())
     c = TestClient(create_app(app))
     texte = html.unescape(c.get("/idref/026940345").text)
-    assert "Jorland, Gérard" in texte and "Historien des sciences" in texte
+    assert "Jorland, Gérard" in texte and "Historien des sciences" in texte and "Sources (810)" in texte
     c.get("/idref/026940345")
     assert route.call_count == 1  # cache
 

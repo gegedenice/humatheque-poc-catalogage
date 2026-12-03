@@ -52,9 +52,8 @@ def declarer_faux_positif(d: Dossier, service: str, commentaire: str, auteur: st
     resultat = d.alma if service == "alma" else d.sudoc
     avant = (d.alma.statut if d.alma else None) if service == "alma" else (d.sudoc.statut_service if d.sudoc else None)
     if resultat is None or d.corrections.get(service, avant) == FAUX_POSITIF[service]:
-        raise ResolutionImpossible(f"aucun résultat {service} à déclarer comme faux positif")
-    if not commentaire.strip():
-        raise ResolutionImpossible("un commentaire est requis")
+        raise ResolutionImpossible(f"aucun résultat {service} à écarter")
+    # Motif facultatif (décision du 04/12) : « aucune ne correspond, poursuivre »
     _resoudre(d, service)
     d.corrections[service] = FAUX_POSITIF[service]
     d.noter(service, "resolution", {"faux_positif": True, "avant": avant, "apres": FAUX_POSITIF[service],

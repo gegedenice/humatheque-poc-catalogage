@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% from "_composants.html" import vide, badge %}
+{% block titre %}Recherche{% endblock %}
+{% block fil %}<a class="text-sourdine" href="/">Accueil</a> › recherche{% endblock %}
+{% block entete %}<h1>{% if q %}Recherche : « {{ q }} »{% else %}Rechercher dans tous les lots{% endif %}</h1>{% endblock %}
+{% block contenu %}
+{# Recherche dans tous les lots (décision du 04/12) : titre, chemin, auteur, PPN. #}
+{% set couleurs = {"creee": ("Notice créée", "bg-auto-clair text-auto-fonce"), "convertie": ("Notice convertie", "bg-conversion-clair text-conversion-fonce"),
+                   "existante": ("Notice existante", "bg-primaire-clair text-primaire-fonce"), "hors_outil": ("Hors outil", "bg-rail text-encre"),
+                   "a_reprendre": ("À reprendre", "bg-decision-clair text-decision-fonce"), "incident": ("Incident", "bg-sortie-clair text-sortie-fonce"),
+                   "en_cours": ("En cours", "bg-primaire-clair text-primaire-fonce")} %}
+<form method="get" action="/recherche" class="flex flex-wrap items-center gap-3 mb-6">
+  <input class="champ rounded-full w-full max-w-lg" type="search" name="q" value="{{ q }}" placeholder="Titre, chemin, auteur, PPN…" aria-label="Rechercher" autofocus>
+  <label class="text-sm text-sourdine flex items-center gap-2"><input type="checkbox" class="accent-primaire" name="archives" value="1" {% if archives %}checked{% endif %}> lots archivés compris</label>
+  <button class="btn-principal btn-sm">Rechercher</button>
+</form>
+{% if not q %}
+  {{ vide("Saisissez un titre, un chemin de dossier, un auteur ou un PPN.") }}
+{% elif resultats %}
+<section class="carte">
+  <p class="text-sm text-sourdine mb-3">{{ resultats | length }} document(s){% if resultats | length >= 200 %} (200 premiers){% endif %}</p>
+  <div class="defilant"><table class="tableau min-w-[640px]">
+    <thead><tr><th>Document</th><th>Lot</th><th>Issue</th><th><span class="sr-only">Action</span></th></tr></thead>
+    <tbody>
+    {% for r in resultats %}{% set c = couleurs.get(r.categorie, (r.categorie, "bg-rail text-encre")) %}
+      <tr>
+        <td>{% if r.titre %}<span class="block font-semibold">{{ r.titre | truncate(80) }}</span>{% endif %}
+          {% if r.auteur %}<span class="block text-xs text-sourdine">{{ r.auteur | truncate(60) }}</span>{% endif %}
+          <span class="font-mono text-xs text-sourdine break-all">{{ r.document_id }}</span></td>
+        <td><a class="text-sm" href="/lots/{{ r.lot_id }}">{{ r.lot_libelle }}</a>{% if r.archive %} <span class="puce bg-rail text-encre text-xs">archivé</span>{% endif %}</td>
+        <td><span class="flex flex-col items-start gap-1"><span class="puce {{ c[1] }}">{{ c[0] }}</span>
+          {% if r.assigne and r.categorie in ("a_reprendre", "incident") %}<span class="puce bg-primaire-clair text-primaire-fonce text-xs">assigné à {{ r.assigne }}</span>{% endif %}</span></td>
+        <td class="text-right"><a class="btn-tonal btn-sm" href="/dossiers/{{ r.dossier_id }}">{{ "Reprendre" if r.categorie in ("a_reprendre", "incident") else "Voir" }}</a></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</section>
+{% else %}
+  {{ vide("Aucun document ne correspond à « " ~ q ~ " ».") }}
+{% endif %}
+{% endblock %}

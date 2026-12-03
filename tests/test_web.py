@@ -102,7 +102,7 @@ def test_mode2_lot_file_filtres_et_exports(client):
     # filtre en fragment HTMX, indicateurs en hx-swap-oob
     frag = client.get(f"{lot}/fragment?filtre=incidents", headers={"HX-Request": "true"})
     assert 'id="lot-dyn"' in frag.text and 'hx-swap-oob="true"' in frag.text
-    assert "Aucun document dans cette catégorie" in frag.text
+    assert "Aucun document pour ces filtres" in frag.text and 'name="filtre"' in frag.text  # filtres en en-tête (04/12)
     assert client.get(f"{lot}/rapport.csv").text.startswith("document,dossier,issue,regle_de_decision")
     m = client.get(f"{lot}/notices.mrc")
     assert m.status_code == 200 and m.headers["content-type"] == "application/marc"
@@ -129,8 +129,8 @@ def test_resolution_par_formulaire(client, app):
     page = html.unescape(client.get(dossier).text)
     # Bilan (11/11) : étape et motif du pipeline, notice(s) candidate(s), actions sur place
     bilan = page[page.index('id="bilan"'):page.index('id="onglets-dossier"')]
-    assert "Alma : candidat Alma à vérifier" in bilan and "Notice(s) Alma candidate(s)" in bilan
-    assert "Faux positif : poursuivre" in bilan and "Confirmer : notice déjà présente" in bilan \
+    assert "Alma : candidat Alma à vérifier" in bilan and "Réponse d'alma-checker" in bilan and "off_profile_match_only" in bilan
+    assert "Aucune ne correspond : poursuivre" in bilan and "motif (facultatif)" in bilan and "Confirmer : notice déjà présente" in bilan \
         and "traité hors outil" in bilan
     assert 'id="service-alma"' in page and "Parcours du pipeline" in page \
         and "ambiguous_academic_candidate OU off_profile_match_only" in page
@@ -478,3 +478,39 @@ def test_admin_inference_des_services(client, app):
     assert dewey["demande"]["méthode"] == "albert" and dewey["utilise"]["modèle"] == "intfloat/multilingual-e5-large"
     page = html.unescape(client.get("/admin").text)
     assert "Inférence des services IdRef et Dewey" in page and "intfloat/multilingual-e5-large" in page
+
+
+# ---------------------------------------------------------------- recherche globale, filtres d'en-tête (04/12)
+@respx.mock
+def test_recherche_globale(client, app):
+    simuler(alma=sim.alma("off_profile_match_only", ppn="111111111"))
+    lot = _televerser(client, n=2).headers["location"]
+    page = html.unescape(client.get("/lots").text)
+    assert 'id="recherche-globale"' in page and 'action="/recherche"' in page
+    r = html.unescape(client.get("/recherche", params={"q": "démocratie dubois"}).text)
+    assert r.count("/dossiers/D") == 2 and "Chargement manuel" in r and "À reprendre" in r
+    assert "Aucun document ne correspond" in html.unescape(client.get("/recherche", params={"q": "zzz"}).text)
+    # lots archivés : exclus par défaut
+    simuler()
+    lot2 = _televerser(client, n=2).headers["location"].rsplit("/", 1)[1]
+    app.archiver_lot(lot2)
+    assert len(app.rechercher("democratie")) == 2 and len(app.rechercher("democratie", archives=True)) == 4
+
+
+@respx.mock
+def test_filtres_en_tete_de_colonnes(client, app):
+    app.enregistrer_catalogueurs([{"nom": "Camille Durand", "email": "camille@exemple.fr"}], "admin")
+    simuler(alma=sim.alma("off_profile_match_only", ppn="111111111"))
+    lot = _televerser(client, n=2).headers["location"]
+    lot_id = lot.rsplit("/", 1)[1]
+    ids = [l.dossier_id for l in app.vue_lot(lot_id).file]
+    app.assigner(ids[:1], "Camille Durand", "admin")
+    page = html.unescape(client.get(lot).text)
+    for nom in ('name="filtre"', 'name="etape"', 'name="assigne"'):
+        assert nom in page
+    assert "Vérification Alma" in page and "Non assignés" in page and 'class="filtre' not in page
+    assert [l.dossier_id for l in app.vue_lot(lot_id, assigne="-").file] == ids[1:]
+    assert len(app.vue_lot(lot_id, etape="alma").file) == 2 and app.vue_lot(lot_id, etape="sudoc").file == []
+    r = client.get(f"/lots/{lot_id}/documents", params={"filtre": "a_reprendre", "etape": "alma", "assigne": "Camille Durand"})
+    assert r.headers["HX-Push-Url"] == f"/lots/{lot_id}?filtre=a_reprendre&assigne=Camille+Durand&etape=alma"
+    assert r.text.count(">Reprendre</a>") == 1
