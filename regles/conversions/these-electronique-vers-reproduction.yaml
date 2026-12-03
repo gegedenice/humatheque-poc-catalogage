@@ -1,0 +1,43 @@
+# Script de conversion (décision du 03/12) : opérations appliquées dans l'ordre aux
+# lignes de la notice Sudoc source (export UNIMARC, une zone par ligne « ZZZ II$a… »).
+# Verbes : supprimer, ajouter, ajouter_si_absente, remplacer, renumeroter, retirer,
+# prefixer, position, retirer_autorite, verifier, a_faire.
+# {ppn_source} : PPN de la notice source ; {a_completer: libellé} : texte à compléter
+# par le catalogueur (repère visible, point à compléter au dossier, jamais inventé).
+#
+# Le script Abes travaille sur l'affichage Pica de WinIBW ; ici la notice source est
+# l'export UNIMARC du Sudoc. Les instructions sont donc transposées (en commentaire :
+# l'instruction Abes d'origine quand elle diffère).
+conversion: these-electronique-vers-reproduction
+libelle: Thèse électronique → thèse reproduction imprimée
+origine: >-
+  script Abes CAT_TransfoTheseElecTheseImp, fonction AReproTheseOaAa
+  (version du 01/01/2020), transposé à l'export UNIMARC
+statut: validé
+notice: these-reproduction-imprimee
+quand:
+  status: electronic_only
+  ephe: non
+operations:
+  # Abes : suptag 002, 003, 033, 035, 100, 135, 182, 183, 210, 214, 230, 304, 337, 579, 856
+  # (+ Cré, ..., 00A : zones système Pica ; leurs équivalents UNIMARC sont 001, 005, 801,
+  #  et WinIBW ne recopie pas les exemplaires, 9XX)
+  - supprimer: ["001", "002", "003", "005", "033", "035", "100", "135", "182", "183", "210", "214", "230", "304", "337", "579", "801", "856", "9XX"]
+  - ajouter: "100 0#$a{a_completer: Année d'édition}"
+  - ajouter_si_absente: "181 ##$P01$ctxt"
+  - ajouter: "182 ##$P01$cn"
+  - ajouter: "183 ##$P01$anga"
+  - ajouter: "215 ##$a{a_completer: Pagination}$d30 cm"
+  - ajouter: "214 #2$a{a_completer: Lieu de diffusion}$c{a_completer: Nom du diffuseur}$d{a_completer: Année de diffusion}"
+  - ajouter: "455 ##$0{ppn_source}"
+  # Abes : modifierRemplacer 600..607 « $3027253139$2rameau » → « $2rameau »
+  # (subdivision « Thèses et écrits académiques » retirée des chaînes RAMEAU)
+  - retirer_autorite: {zones: ["600", "601", "602", "604", "605", "606", "607"], ppn: "027253139"}
+  - renumeroter: {"702": "701", "712": "711"}
+  # Abes : 105 « $bm » → « $bv » ; en UNIMARC, code de forme du contenu (positions 4 à 7)
+  - position: {zone: "105", sous_zone: a, positions: "4-7", de: m, par: v}
+  # Abes : 008 « $aO » → « $aA » : zone Pica (type de document), absente de l'export UNIMARC
+  - retirer: {zone: "200", texte: "$bRessource électronique"}
+  - prefixer: {zones: ["328"], texte: "$zReproduction de"}
+  - verifier: "017 : identifiant (DOI) de la version électronique, à retirer s'il ne concerne pas la reproduction"
+  - a_faire: "Après validation : ajouter 456 ##$0 + le nouveau PPN dans la notice {ppn_source}"

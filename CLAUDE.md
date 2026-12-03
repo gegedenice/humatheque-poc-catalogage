@@ -10,7 +10,8 @@ chaque groupe, c'est l'ordre d'exécution), chacune avec
 son arbre de décision sur les codes renvoyés par l'API, sans traduction, et des
 résultats simples : stop, stop à reprendre, conversion, poursuite, poursuite
 avec alerte, poursuite à reprendre, création ; `notice/`, socle et variantes
-de la notice en zones et sous-zones structurées). Mot d'ordre : SIMPLE. Spécification fonctionnelle
+de la notice en zones et sous-zones structurées ; `conversions/`, scripts de
+conversion des notices Sudoc, opérations sur les lignes de la notice). Mot d'ordre : SIMPLE. Spécification fonctionnelle
 complète : `docs/SPEC.md`. La lire avant toute modification. Les exigences du
 wiki projet (ING-*, VLM-*, ALM-SUD-*) y sont tracées au §12 : citer leur
 identifiant dans les tests et les messages de commit qui les couvrent.

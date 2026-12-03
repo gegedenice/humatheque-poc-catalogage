@@ -1,0 +1,18 @@
+{# Résultat du banc d'essai d'un script : source et notice convertie, lignes changées en évidence. #}
+{% set n = r.notice %}
+<div class="flex flex-col gap-3 mt-3">
+  <p class="text-sm">Notice source <span class="font-mono">{{ r.ppn }}</span> → {{ n.journal | length }} opération(s) ont changé la notice.</p>
+  <div class="grid gap-3 lg:grid-cols-2">
+    <div><p class="etiquette">Source (lignes retirées ou modifiées en rouge)</p>
+      <pre class="code bg-white max-h-96 text-[12px]">{% for l, change in r.source %}<span class="{{ 'bg-sortie-clair text-sortie-fonce' if change else '' }}">{{ l }}</span>
+{% endfor %}</pre></div>
+    <div><p class="etiquette">Notice convertie (lignes ajoutées ou modifiées en vert)</p>
+      <pre class="code bg-white max-h-96 text-[12px]">{% for l, change in r.convertie %}<span class="{{ 'bg-auto-clair text-auto-fonce' if change else '' }}">{{ l }}</span>
+{% endfor %}</pre></div>
+  </div>
+  <div class="grid gap-3 sm:grid-cols-3 text-[13px]">
+    <div><p class="font-semibold">À compléter</p><ul class="list-disc pl-5">{% for x in n.a_completer %}<li>{{ x }}</li>{% else %}<li class="list-none text-sourdine">rien</li>{% endfor %}</ul></div>
+    <div><p class="font-semibold">À vérifier</p><ul class="list-disc pl-5">{% for x in n.verifications %}<li>{{ x }}</li>{% else %}<li class="list-none text-sourdine">rien</li>{% endfor %}</ul></div>
+    <div><p class="font-semibold">À faire dans WinIBW</p><ul class="list-disc pl-5">{% for x in n.a_faire %}<li>{{ x }}</li>{% else %}<li class="list-none text-sourdine">rien</li>{% endfor %}</ul></div>
+  </div>
+</div>

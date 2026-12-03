@@ -170,6 +170,19 @@ def verifier(regles: Regles) -> Rapport:
                          f"{regles.etapes[nom].libelle} teste « ephe », calculée plus tard à l'étape "
                          f"{regles.etapes['provenance'].libelle} : placer la provenance avant")
 
+    # --- scripts de conversion (03/12)
+    for s in regles.conversions.values():
+        if s.notice not in regles.variantes:
+            signaler("erreur", "notice_inconnue", s.fichier, s.id, f"notice cible inconnue « {s.notice} »")
+        connues = set(regles.communes) | {v for e in regles.etapes.values() for v in e.variables}
+        for k in s.quand:
+            if k not in connues:
+                signaler("erreur", "variable_inconnue", s.fichier, s.id, f"quand : « {k} » n'est lue par aucune étape")
+    convertis = {n.notice for e in regles.etapes.values() for n in _feuilles_conversion(e.branches)}
+    for notice in sorted(convertis - {s.notice for s in regles.conversions.values()}):
+        signaler("info", "conversion_sans_script", "pipeline.yaml", notice,
+                 f"conversion vers {notice} sans script : la notice source est copiée")
+
     for p in sorted(set(regles.variantes) - notices_atteintes):
         signaler("avertissement", "notice_non_atteinte", regles.variantes[p].fichier, "",
                  f"notice {p} atteinte par aucune branche du pipeline")
@@ -185,6 +198,13 @@ def verifier(regles: Regles) -> Rapport:
         signaler("avertissement", "chargement", "", "", a)
 
     return Rapport(emplacement=regles.emplacement, version=regles.version, constats=constats)
+
+
+def _feuilles_conversion(noeuds: list[Noeud]):
+    for n in noeuds:
+        if n.resultat == "conversion":
+            yield n
+        yield from _feuilles_conversion(n.branches)
 
 
 def _variables_lues(e) -> set[str]:

@@ -11,6 +11,7 @@
 {% include "_admin_onglets.html" %}
 {% set onglets = [("pipeline", "Pipeline", "Étapes et décisions : arrêter, convertir, poursuivre"),
                   ("notice", "Notice UNIMARC", "Zones, sous-zones, replis"),
+                  ("conversions", "Conversions", "Scripts de conversion des notices Sudoc"),
                   ("alertes", "Alertes", "Alertes affichées au-dessus de la notice"),
                   ("essai", "Banc d'essai", "Parcours, données et notice sur un document"),
                   ("modifier", "Fichiers", "YAML, pour experts")] %}
@@ -44,6 +45,8 @@
     {% include "_pipeline.html" %}
   {% elif onglet == "notice" %}
     {% include "_notice_liste.html" %}
+  {% elif onglet == "conversions" %}
+    {% include "_conversions.html" %}
   {% elif onglet == "alertes" %}
     <p class="text-sm text-sourdine mb-4">Alertes affichées au-dessus de la notice (dossier, aperçu), par famille. Une famille masquée reste dans le journal du dossier et le rapport CSV. Le texte des alertes du pipeline se règle dans l'onglet <a href="/admin/regles?onglet=pipeline">Pipeline</a>.</p>
     <form method="post" action="/admin/regles/alertes" hx-boost="false" class="flex flex-col gap-4">

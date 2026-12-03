@@ -7,16 +7,17 @@ from __future__ import annotations
 from typing import Annotated
 
 from fastapi import APIRouter, Form, Request
-from fastapi.responses import RedirectResponse
+from fastapi.responses import HTMLResponse, RedirectResponse
+from html import escape
 
 from urllib.parse import quote
 
-from humatheque.application import Introuvable, ReglesRefusees
+from humatheque.application import ActionImpossible, Introuvable, ReglesRefusees
 from humatheque.regles.modeles import Noeud, Partie, SousZoneRegle, ZoneRegle
 from humatheque.web.pages import COOKIE_AUTEUR, _app, _auteur, _rendre
 
 routeur = APIRouter(include_in_schema=False)
-ONGLETS = ("pipeline", "notice", "alertes", "essai", "modifier")
+ONGLETS = ("pipeline", "notice", "conversions", "alertes", "essai", "modifier")
 
 
 def _page(request: Request, onglet: str = "pipeline", **contexte):
@@ -29,6 +30,8 @@ def _page(request: Request, onglet: str = "pipeline", **contexte):
         contexte["notice"] = a.vue_notice_modele(contexte.get("variante") or "socle")
     if onglet == "alertes":
         contexte["vue_alertes"] = a.vue_alertes()
+    if onglet == "conversions":
+        contexte["dossiers_convertis"] = a.dossiers_convertis()
     return _rendre(request, "admin_regles.html", vue=a.vue_regles(), onglet=onglet,
                    dossiers=a.dossiers_pour_essai(), **contexte)
 
@@ -42,6 +45,18 @@ def page_regles(request: Request, onglet: str = "pipeline", fichier: str | None 
     if fichier:
         contexte["fichier"] = fichier
     return _page(request, onglet, **contexte)
+
+
+# ---------------------------------------------------------------- conversions (03/12)
+@routeur.post("/admin/regles/conversions/essai")
+def essai_conversion(request: Request, script: Annotated[str, Form()], dossier: Annotated[str, Form()] = "",
+                     ppn: Annotated[str, Form()] = ""):
+    """Banc d'essai d'un script de conversion (fragment) : source et notice convertie côte à côte."""
+    try:
+        resultat = _app(request).essayer_conversion(script, dossier, ppn)
+    except ActionImpossible as e:
+        return HTMLResponse(f'<p class="avis bg-sortie-clair text-sortie-fonce">{escape(str(e))}</p>')
+    return _rendre(request, "_conversion_essai.html", r=resultat)
 
 
 # ---------------------------------------------------------------- pipeline (arbre par étape)

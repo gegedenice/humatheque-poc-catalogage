@@ -59,6 +59,7 @@ class VueRegles(BaseModel):
     variables: list[dict[str, Any]]
     fichiers: list[str]
     journal: list[EntreeJournalRegles] = Field(default_factory=list)
+    conversions: list[Any] = Field(default_factory=list, description="scripts de conversion (ScriptConversion)")
     # étape → (peut monter, peut descendre) : blocs déplaçables dans leur groupe
     mobilite: dict[str, tuple[bool, bool]] = Field(default_factory=dict)
 
@@ -136,11 +137,55 @@ class AdministrationRegles:
                      for n, v in r.variables.items()]
         return VueRegles(version=r.version, emplacement=r.emplacement, rapport=self._rapport, communes=r.communes,
                          etapes=list(r.etapes.values()), resultats=RESULTATS, profils=profils, variables=variables,
-                         fichiers=list(r.textes), journal=self.journal_regles(), mobilite=_mobilite(list(r.etapes)))
+                         fichiers=list(r.textes), journal=self.journal_regles(), mobilite=_mobilite(list(r.etapes)),
+                         conversions=list(r.conversions.values()))
 
     def fichiers_regles(self: "Application") -> dict[str, str]:
         """Textes des fichiers de règles tels que chargés (API GET /api/v1/regles)."""
         return dict(self.regles.textes)
+
+    # -------------------------------------------------------------- scripts de conversion (03/12)
+    def dossiers_convertis(self: "Application", limite: int = 30) -> list[dict[str, str]]:
+        """Dossiers dont la notice source Sudoc est connue (banc d'essai des conversions)."""
+        sortie = []
+        for lot in self.store.lots(50):
+            for _, d in self.store.dossiers_du_lot(lot.id):
+                if d.notice_source_iso:
+                    sortie.append({"id": d.id, "ppn": d.ppn_source or "", "titre": str((d.metadonnees or {}).get("title") or "")[:60]})
+                if len(sortie) >= limite:
+                    return sortie
+        return sortie
+
+    def essayer_conversion(self: "Application", script_id: str, dossier_id: str = "", ppn: str = "") -> dict[str, Any]:
+        """Banc d'essai : le script appliqué à la notice source d'un dossier, ou à la notice
+        Sudoc d'un PPN (lue en direct). Rien n'est enregistré."""
+        from humatheque.conversion import convertir, depuis_iso, unimarc_xml_vers_iso, vers_winibw
+        from humatheque.services.base import ServiceIndisponible
+        from humatheque.services.sudoc import lire_notice
+
+        script = self.regles.conversions.get(script_id)
+        if script is None:
+            raise Introuvable(f"script de conversion {script_id}")
+        if dossier_id:
+            d = self._dossier(dossier_id)
+            if not d.notice_source_iso:
+                raise ActionImpossible("ce dossier n'a pas de notice source Sudoc")
+            iso, ppn = d.notice_source_iso, d.ppn_source or ""
+        elif ppn.strip():
+            ppn = ppn.strip()
+            try:
+                xml, _ = lire_notice(self.fabrique(self.regles, None).sudoc, ppn)
+                iso = unimarc_xml_vers_iso(xml)
+            except (ServiceIndisponible, Exception) as e:  # noqa: BLE001 (affiché au banc d'essai)
+                raise ActionImpossible(f"notice Sudoc {ppn} illisible ou introuvable ({e})") from e
+        else:
+            raise ActionImpossible("choisir un dossier ou saisir un PPN")
+        source = vers_winibw(depuis_iso(iso))
+        n = convertir(iso, script.notice, script, ppn)
+        lignes_source, lignes_conv = source.splitlines(), n.texte.splitlines()
+        return {"script": script, "ppn": ppn, "notice": n,
+                "source": [(l, l not in lignes_conv) for l in lignes_source],
+                "convertie": [(l, l not in lignes_source) for l in lignes_conv]}
 
     def dossiers_pour_essai(self: "Application", limite: int = 30) -> list[dict[str, str]]:
         """Derniers dossiers terminés avec métadonnées (choix du banc d'essai et de l'aperçu)."""
