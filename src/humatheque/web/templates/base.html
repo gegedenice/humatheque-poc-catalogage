@@ -23,9 +23,16 @@
   {% block tete %}{% endblock %}
 </head>
 <body hx-boost="true" class="min-h-screen flex flex-col">
-  <div class="bg-primaire text-white">
+  <div class="bg-primaire text-white flex items-center gap-3 pr-3 md:pr-6">
     <a href="/" class="flex items-center gap-3 h-11 px-4 md:px-6 no-underline text-white hover:text-white w-fit">
       <span class="font-semibold tracking-tight">Humathèque</span><span class="text-white/80">POC catalogage</span></a>
+    {# Recherche dans tous les lots (décision du 04/12) #}
+    <form role="search" action="/recherche" method="get" class="ml-auto w-full max-w-xs">
+      <label class="sr-only" for="recherche-globale">Rechercher dans tous les lots</label>
+      <input id="recherche-globale" type="search" name="q" value="{{ request.query_params.get('q', '') if request.url.path == '/recherche' else '' }}"
+             placeholder="Rechercher un document…" autocomplete="off"
+             class="w-full h-8 rounded-full bg-white/15 placeholder:text-white/70 text-white text-sm px-4 border border-white/30 focus:bg-white focus:text-encre focus:placeholder:text-sourdine focus:outline-none">
+    </form>
   </div>
   <div class="flex-1 md:flex">
   {% block rail %}

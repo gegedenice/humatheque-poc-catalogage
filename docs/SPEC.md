@@ -452,7 +452,8 @@ vérification ni de distinction action / issue.
 - **Reprise** (document à reprendre) : actions fixes de la carte « Bilan » du dossier :
   choisir EPHE / hors EPHE (provenance) ; **ignorer le résultat (faux positif)
   et poursuivre** (ALM-SUD-006 : Alma → `no_academic_record_found`, Sudoc →
-  `no_print_duplicate_found`, sans rappeler le service) ; **confirmer que la
+  `no_print_duplicate_found`, sans rappeler le service ; bouton « Poursuivre »,
+  motif facultatif, décision du 04/12) ; **confirmer que la
   notice existe déjà** (arrêt Alma ou Sudoc : le dossier passe à « terminé »,
   décision du 11/11) ; choisir le PPN IdRef ; « traité hors outil ».
 
@@ -761,9 +762,15 @@ défaut sur la version générée.
     ou confirmée) et traité hors outil, avec le nombre de repris ;
     **à reprendre** ; **incidents**. Chaque ligne filtre la liste ;
   - une seule liste de documents (à reprendre, puis incidents, puis
-    terminés), avec les filtres Tous / À reprendre / Incidents / Terminés et
-    le détail des terminés, et une **recherche** (titre, chemin, auteur, PPN)
-    qui se combine au filtre ; l'adresse de la page suit filtre et recherche ;
+    terminés) ; les **filtres sont dans les en-têtes du tableau** (décision du
+    04/12) : Issue (toutes, à reprendre, incidents, terminés et leur détail,
+    avec les nombres), Étape (étapes présentes dans le lot) et Assigné à (tous,
+    non assignés, chaque catalogueur) ; une **recherche** (titre, chemin,
+    auteur, PPN) se combine aux filtres ; l'adresse de la page suit filtres et
+    recherche ; les indicateurs du haut gardent les totaux ;
+  - **recherche dans tous les lots** (décision du 04/12) : champ dans le
+    bandeau supérieur, page `/recherche` (mêmes critères, lots archivés en
+    option), avec le lot, l'issue et l'assignation de chaque document ;
   - le journal ;
   - l'export : CSV du rapport, et toutes les notices produites en ISO 2709 ou
     en UNIMARC/XML (collection) ;
@@ -790,13 +797,15 @@ défaut sur la version générée.
   - **carte « Bilan »**, toujours en haut : issue, étape et motif écrit dans le
     pipeline, branche suivie ; puis les pièces selon le cas (arrêt Alma : les
     notices candidates avec PPN, MMS id, titre, auteurs, année, type, score ;
-    arrêt Sudoc : les candidats retenus avec `thesis_state` ; provenance :
+    arrêt Sudoc : le code renvoyé et **tous les candidats du service**, avec
+    `thesis_state` et le score comparé au seuil (décision du 04/12 : même
+    contenu que l'onglet Services, aucun candidat masqué) ; provenance :
     établissement lu et règle ; conversion : PPN source et notice cible ;
     notice produite : profil, alertes, **points à valider** ; incident :
     service, appel, erreur, « Relancer depuis cette étape ») ; puis **les
     actions de reprise** (il n'y a plus d'onglet « Reprise »). **Aide au choix
     IdRef** (décision du 30/11) : sous chaque PPN proposé, la notice IdRef
-    résumée (forme 200, dates 103, note biographique 340), lue dans l'export
+    résumée (forme 200, dates 103, note biographique 340, sources 810), lue dans l'export
     UNIMARC/XML d'IdRef (`IDREF_NOTICE_URL`) au moment de l'affichage, mise en
     cache 30 jours ; affichage seul, rien n'est inscrit dans le dossier : faux positif,
     notice déjà présente, choix de provenance, choix IdRef groupés avec un
