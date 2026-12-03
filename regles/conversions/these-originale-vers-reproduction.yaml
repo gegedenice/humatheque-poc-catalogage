@@ -1,0 +1,34 @@
+# Script de conversion (décision du 03/12), même syntaxe que
+# these-electronique-vers-reproduction.yaml.
+#
+# DÉDUIT par analogie du script Abes (thèse électronique → reproduction) : la source
+# est ici une thèse originale imprimée, donc déjà un texte imprimé (181/182/183
+# txt/n/nga, 215 présente). On garde les opérations propres à la reproduction
+# (100, 214 de diffusion, 105 « v », 328 « Reproduction de », 455 / 456, RAMEAU,
+# 702/712) et on laisse celles propres à l'électronique (200 $b, 230, 304, 337, 856).
+# La 215 de l'originale est conservée, à vérifier.
+# À valider par un catalogueur avant mise en production.
+conversion: these-originale-vers-reproduction
+libelle: Thèse originale imprimée → thèse reproduction imprimée
+origine: déduit du script Abes AReproTheseOaAa (thèse électronique → reproduction)
+statut: à valider
+notice: these-reproduction-imprimee
+quand:
+  status: duplicate_found
+  thesis_state: printed_original
+  ephe: non
+operations:
+  - supprimer: ["001", "002", "003", "005", "033", "035", "100", "210", "214", "801", "9XX"]
+  - ajouter: "100 0#$a{a_completer: Année d'édition}"
+  - ajouter_si_absente: "181 ##$P01$ctxt"
+  - ajouter_si_absente: "182 ##$P01$cn"
+  - ajouter_si_absente: "183 ##$P01$anga"
+  - ajouter: "214 #2$a{a_completer: Lieu de diffusion}$c{a_completer: Nom du diffuseur}$d{a_completer: Année de diffusion}"
+  - ajouter: "455 ##$0{ppn_source}"
+  - retirer_autorite: {zones: ["600", "601", "602", "604", "605", "606", "607"], ppn: "027253139"}
+  - renumeroter: {"702": "701", "712": "711"}
+  - position: {zone: "105", sous_zone: a, positions: "4-7", de: m, par: v}
+  - prefixer: {zones: ["328"], texte: "$zReproduction de"}
+  - verifier: "215 : pagination et dimensions de la reproduction (reprises de l'originale)"
+  - verifier: "010 : un ISBN de l'originale ne s'applique pas à la reproduction"
+  - a_faire: "Après validation : ajouter 456 ##$0 + le nouveau PPN dans la notice {ppn_source}"

@@ -75,7 +75,7 @@
       {% if d.notice_convertie %}
       <div class="sous-carte flex flex-col gap-2">
         <h3>Conversion de la notice Sudoc {{ lien_ppn(d.ppn_source) }}</h3>
-        <p class="text-xs text-sourdine">Profil cible {{ d.notice_convertie.profil_cible }} · v1 : la notice convertie est une copie de la source.</p>
+        <p class="text-xs text-sourdine">Profil cible {{ d.notice_convertie.profil_cible }} · {% if d.notice_convertie.script %}script <a href="/admin/regles?onglet=conversions">{{ d.notice_convertie.script_libelle }}</a> ({{ d.notice_convertie.journal | length }} opération(s) appliquée(s), détail dans le journal){% else %}aucun script pour ce cas : copie de la source{% endif %}.</p>
         <h4 class="text-xs font-semibold mt-1">Notice source</h4>
         <pre class="code bg-white max-h-72">{{ d.notice_source }}</pre>
         <h4 class="text-xs font-semibold mt-1">Notice produite par la conversion</h4>

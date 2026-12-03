@@ -41,7 +41,11 @@ def test_aucune_erreur_et_cas_tombant_dans_sinon(regles):
         "tombe dans « sinon » : type = these, ephe = oui, status = duplicate_found, thesis_state = printed_original",
         "tombe dans « sinon » : type = these, status = duplicate_found, thesis_state = electronic",
     ]
-    assert {c.code for c in r.constats if c.gravite == "info"} == {"variable_inutilisee", "cas_sinon"}
+    assert {c.code for c in r.constats if c.gravite == "info"} == {"variable_inutilisee", "cas_sinon",
+                                                                   "conversion_sans_script"}
+    # Conversions sans script (03/12) : copie de la notice source, signalée
+    assert sorted(c.ligne for c in r.constats if c.code == "conversion_sans_script") == [
+        "memoire-original-imprime", "these-originale-imprimee"]
 
 
 def test_empreinte_stable_et_sensible(regles_fabriquees):

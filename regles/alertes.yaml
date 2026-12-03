@@ -13,6 +13,9 @@ familles:
   conversion_non_implementee:
     libelle: Conversion non implémentée (copie de la notice source)
     afficher: true
+  conversion_a_completer:
+    libelle: Notice convertie, textes à compléter
+    afficher: true
   annee_invalide:
     libelle: Année de soutenance illisible
     afficher: true

@@ -5,9 +5,10 @@ convertie en ISO 2709 avec pymarc ; c'est l'ISO qui est conservé
 (ALM-SUD-F-002) et passé à `convertir`. Un rendu WinIBW en est dérivé pour
 l'affichage.
 
-En v1, les règles de conversion ne sont pas définies : `convertir` renvoie
-une copie de la notice source, avec l'alerte `conversion_non_implementee`.
-Cette fonction sera remplacée sans toucher au workflow.
+Depuis le 03/12, la conversion est un **script** (`regles/conversions/*.yaml`,
+moteur dans `conversion/scripts.py`) choisi d'après la notice cible et les
+valeurs de la décision. Sans script pour le cas, `convertir` renvoie une copie
+de la notice source, avec l'alerte `conversion_non_implementee`.
 
 Note : pymarc écrit l'ISO en UTF-8 et positionne alors le caractère 9 du
 label à `a` (position non définie en UNIMARC) ; le contenu des zones est
@@ -31,6 +32,13 @@ class NoticeConvertie(BaseModel):
     texte: str = Field(description="rendu WinIBW, pour affichage et édition")
     profil_cible: str | None
     alertes: list[str] = Field(default_factory=list)
+    script: str | None = Field(None, description="script de conversion appliqué (absent : copie)")
+    script_libelle: str | None = None
+    script_statut: str | None = None
+    a_completer: list[str] = Field(default_factory=list, description="textes à compléter (repères dans la notice)")
+    verifications: list[str] = Field(default_factory=list, description="points à vérifier")
+    a_faire: list[str] = Field(default_factory=list, description="actions hors outil (WinIBW)")
+    journal: list[dict] = Field(default_factory=list, description="opérations appliquées (avant / après)")
 
 
 def lire_unimarc_xml(xml: str | bytes) -> pymarc.Record:
@@ -77,7 +85,18 @@ def unimarc_xml_vers_iso(xml: str | bytes) -> str:
     return vers_iso(lire_unimarc_xml(xml))
 
 
-def convertir(iso_source: str, profil_cible: str | None) -> NoticeConvertie:
-    """v1 : copie de la notice source."""
-    return NoticeConvertie(iso=iso_source, texte=vers_winibw(depuis_iso(iso_source)),
-                           profil_cible=profil_cible, alertes=["conversion_non_implementee"])
+def convertir(iso_source: str, profil_cible: str | None, script=None, ppn_source: str = "") -> NoticeConvertie:
+    """Applique le script de conversion ; sans script : copie de la notice source."""
+    texte_source = vers_winibw(depuis_iso(iso_source))
+    if script is None:
+        return NoticeConvertie(iso=iso_source, texte=texte_source, profil_cible=profil_cible,
+                               alertes=["conversion_non_implementee"])
+    from humatheque.conversion.scripts import appliquer
+    from humatheque.notice.analyse import vers_record
+
+    r = appliquer(script, texte_source, ppn_source)
+    alertes = [f"conversion_a_completer:{a}" for a in r["a_completer"]]
+    return NoticeConvertie(iso=vers_iso(vers_record(r["texte"])), texte=r["texte"], profil_cible=profil_cible,
+                           alertes=alertes, script=script.id, script_libelle=script.libelle,
+                           script_statut=script.statut, a_completer=r["a_completer"],
+                           verifications=r["verifications"], a_faire=r["a_faire"], journal=r["journal"])

@@ -333,8 +333,14 @@ class Workflow:
                                "conversion_echec")
         d.ppn_source, d.notice_source_iso = ppn, iso
         d.notice_source = iso_vers_winibw(depuis_iso(iso))
-        d.notice_convertie = convertir(iso, dec.profil_cible)
+        from humatheque.conversion.scripts import choisir
+
+        script = choisir(self.services.regles.conversions, dec.profil_cible, dec.faits)
+        d.notice_convertie = convertir(iso, dec.profil_cible, script, ppn)
         d.alerter(*d.notice_convertie.alertes)
+        # Traçabilité : chaque opération du script qui a changé la notice (avant / après)
+        for t in d.notice_convertie.journal:
+            d.noter("conversion", "transformation", {"script": script.id, **t})
         motif = f"{dec.motif} : notice source {ppn} ({lien_notice(ppn)}), profil cible {dec.profil_cible}"
         d.noter("conversion", "decision", {"ppn_source": ppn, "profil_cible": dec.profil_cible})
         return self._arret(dec.routage, motif, "ok")

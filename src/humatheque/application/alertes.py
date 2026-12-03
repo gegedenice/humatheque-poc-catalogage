@@ -28,6 +28,7 @@ FAMILLES: list[tuple[str, re.Pattern]] = [
     ("pipeline", re.compile(r"^(?P<detail>.+) : (?P<texte>non trouvé dans IdRef)$")),  # dossiers du 09/11
     ("zone_obligatoire", re.compile(r"^zone (?P<detail>\d{3}) obligatoire non produite")),
     ("conversion_non_implementee", re.compile(r"^conversion_non_implementee$")),
+    ("conversion_a_completer", re.compile(r"^conversion_a_completer:(?P<detail>.*)$")),
     ("annee_invalide", re.compile(r"^defense_year:annee_invalide:(?P<detail>.*)$")),
     ("caractere_dollar", re.compile(r"^dollar_dans_valeur:(?P<detail>.*)$")),
     ("extraction_divergente", re.compile(r"^extraction_divergente:(?P<detail>.*)$")),
@@ -38,6 +39,7 @@ EXEMPLES = {
     "pipeline": "Non trouvé dans IdRef : Ivar Ekeland (président du jury), Jean-Michel Morel (rapporteur)",
     "zone_obligatoire": "029",
     "conversion_non_implementee": "",
+    "conversion_a_completer": "Année d'édition, Lieu de diffusion",
     "annee_invalide": "vers 1998",
     "caractere_dollar": "title",
     "extraction_divergente": "defense_year",

@@ -47,7 +47,19 @@
       {{ ligne_provenance(d.provenance, d.metadonnees) }}
     {% endif %}
   {% elif b.cas == "conversion" %}
-    <p class="text-sm">Notice Sudoc {{ lien_ppn(d.ppn_source) }} convertie vers la notice cible <span class="font-mono">{{ d.notice_convertie.profil_cible }}</span>{% if b.motif %} ({{ b.motif }}){% endif %}.</p>
+    {% set nc = d.notice_convertie %}
+    <p class="text-sm">Notice Sudoc {{ lien_ppn(d.ppn_source) }} convertie vers la notice cible <span class="font-mono">{{ nc.profil_cible }}</span>{% if nc.script %} par le script « {{ nc.script_libelle }} »{% if nc.script_statut != "validé" %} <span class="puce bg-decision-clair text-decision-fonce">script {{ nc.script_statut }}</span>{% endif %}{% else %} : <strong>copie de la source</strong>, aucun script pour ce cas{% endif %}.</p>
+    {# Conversion par script (03/12) : à compléter, à vérifier, à faire dans WinIBW #}
+    {% if nc.a_completer or nc.verifications or nc.a_faire %}
+    <div class="grid gap-3 sm:grid-cols-3 text-sm">
+      {% if nc.a_completer %}<div class="sous-carte"><p class="font-semibold mb-1">À compléter dans la notice ({{ nc.a_completer | length }})</p>
+        <ul class="list-disc pl-5 text-[13px]">{% for x in nc.a_completer %}<li>{{ x }}</li>{% endfor %}</ul></div>{% endif %}
+      {% if nc.verifications %}<div class="sous-carte"><p class="font-semibold mb-1">À vérifier</p>
+        <ul class="list-disc pl-5 text-[13px]">{% for x in nc.verifications %}<li>{{ x }}</li>{% endfor %}</ul></div>{% endif %}
+      {% if nc.a_faire %}<div class="sous-carte"><p class="font-semibold mb-1">À faire dans WinIBW</p>
+        <ul class="list-disc pl-5 text-[13px]">{% for x in nc.a_faire %}<li>{{ x }}</li>{% endfor %}</ul></div>{% endif %}
+    </div>
+    {% endif %}
   {% elif b.cas in ("notice", "notice_a_valider") %}
     <p class="text-sm">Profil <span class="font-mono">{{ d.notice.profil }}</span>{% if b.nb_alertes %} · {{ b.nb_alertes }} type(s) d'alerte sur la notice{% endif %}.</p>
   {% endif %}

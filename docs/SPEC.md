@@ -17,8 +17,9 @@ Deux modes sur le même moteur :
 - **Mode 2, lot** (mode préféré de l'équipe projet, à présenter prioritairement) : liste d'images traitée en
   tâche de fond, puis reporting et file d'exceptions (cf. maquette).
 
-**Hors v1** : règles de conversion des notices Sudoc existantes (en v1, la
-notice source est reprise telle quelle comme notice convertie, §7), numéros
+**Hors v1** : règles de conversion des notices Sudoc existantes autres que
+celles qui ont un script (§7 ; sans script, la notice source est reprise telle
+quelle comme notice convertie), numéros
 NNT réels (bouchon), création de notices d'autorité, écriture dans le Sudoc,
 Alma ou Orion, annotation et export de jeux de données (restent dans le POC).
 
@@ -42,7 +43,7 @@ humatheque-catalogage/
     qualification/          agrégation des thesis_state Sudoc en état du document (pas d'appel réseau)
     regles/                 chargement des règles YAML, moteur, vérificateur
     decision/               provenance, valeurs lues par le pipeline, décision
-    conversion/             conversion d'une notice Sudoc existante (copie en v1)
+    conversion/             conversion d'une notice Sudoc existante (scripts de conversion)
     generateur/             remplissage des profils + sérialisation
     workflow/               orchestrateur : un document → un Dossier
     store/                  SQLite (lots, dossiers, versions de notices)
@@ -416,9 +417,33 @@ vérification ni de distinction action / issue.
   - **notice source** : parmi les candidats Sudoc retenus, celui du
     `thesis_state` retenu avec le meilleur score ; sa notice UNIMARC est lue
     via `https://www.sudoc.fr/{ppn}.xml` et convertie au format WinIBW ;
-  - **conversion en v1** : copie de la notice source, avec l'alerte
-    `conversion_non_implementee` et la notice cible affichée (`conversion/`,
-    remplaçable sans toucher au workflow) ;
+  - **scripts de conversion** (décision du 03/12) : une conversion est un
+    script `regles/conversions/*.yaml`, liste ordonnée d'opérations sur les
+    lignes de la notice Sudoc source (export UNIMARC, « ZZZ II$a… »), sur le
+    modèle des scripts WinIBW de l'Abes : `supprimer` (jokers `9XX`),
+    `ajouter`, `ajouter_si_absente`, `remplacer`, `renumeroter`, `retirer`,
+    `prefixer`, `position` (code dans une sous-zone codée, ex. 105 $a),
+    `retirer_autorite` (lien `$3` et son libellé), `verifier` (point à
+    vérifier) et `a_faire` (action dans WinIBW). Pas de mapping champ à champ.
+    Le pipeline choisit la notice cible ; le script retenu est le premier dont
+    la notice cible et les valeurs `quand` (type, ephe, status, thesis_state)
+    correspondent à la décision. `{ppn_source}` reprend le PPN de la notice
+    source ; `{a_completer: libellé}` laisse un repère « [À COMPLÉTER : …] »
+    dans la notice (jamais de valeur inventée) et un point à compléter au
+    dossier. Chaque opération qui change la notice est journalisée (avant /
+    après). Scripts livrés :
+    - `these-electronique-vers-reproduction` (électronique, `ephe = non` →
+      these-reproduction-imprimee) : script Abes `AReproTheseOaAa` transposé à
+      l'UNIMARC (validé) ;
+    - `these-originale-vers-reproduction` (originale imprimée, `ephe = non` →
+      these-reproduction-imprimee) : déduit du précédent, **à valider**.
+
+    Sans script pour le cas, copie de la notice source avec l'alerte
+    `conversion_non_implementee` (signalée par le vérificateur,
+    `conversion_sans_script`). Studio, onglet **« Conversions »** : scripts
+    lisibles opération par opération, banc d'essai sur un dossier ou un PPN
+    Sudoc (source et notice convertie côte à côte, lignes changées en
+    évidence) ;
   - **conservation** (ALM-SUD-F-002) : notice source et notice convertie sont
     stockées dans le dossier et téléchargeables.
 - **Traçabilité** : à chaque étape, le dossier journalise les valeurs lues,

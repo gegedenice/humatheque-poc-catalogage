@@ -10,7 +10,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 
 class Variable(BaseModel):
@@ -122,6 +122,120 @@ class FamilleAlerte(BaseModel):
     afficher: bool = True
 
 
+# ---------------------------------------------------------------- scripts de conversion
+# Décision du 03/12 : une conversion de notice Sudoc est un script, liste ordonnée
+# d'opérations sur les lignes de la notice (format WinIBW), sur le modèle des scripts
+# de l'Abes ; pas de mapping champ à champ. Verbes et forme de leur valeur :
+VERBES_CONVERSION: dict[str, str] = {
+    "supprimer": "liste de zones supprimées (toutes leurs occurrences) ; « 9XX » : toutes les 9..",
+    "ajouter": "ligne ajoutée (« 455 ##$0{ppn_source} », « 100 0#$a{a_completer: Année d'édition} »)",
+    "ajouter_si_absente": "ligne ajoutée si sa zone est absente",
+    "remplacer": "{zones: [...], texte, par} : remplacement de texte dans ces zones (toutes si omis)",
+    "renumeroter": "{ancienne: nouvelle} : changement d'étiquette (702: 701)",
+    "retirer": "{zone, texte} : texte retiré de la zone",
+    "prefixer": "{zones: [...], texte} : texte inséré après les indicateurs",
+    "position": "{zone, sous_zone, positions: \"4-7\", de, par} : code changé dans une sous-zone codée (105 $a)",
+    "retirer_autorite": "{zones: [...], ppn} : retire le lien $3<ppn> et le libellé qui le suit",
+    "verifier": "point à vérifier par le catalogueur, sans modification",
+    "a_faire": "action hors outil (dans WinIBW), affichée au dossier",
+}
+
+
+def _zone(v: Any) -> str:
+    """Étiquette de zone : « 001 » ; un entier YAML (1, 702) est complété à 3 chiffres ;
+    « 9XX » (X : n'importe quel chiffre) est gardé tel quel."""
+    v = str(v).upper()
+    return v if "X" in v else v.zfill(3)
+
+
+class Operation(BaseModel):
+    verbe: str
+    valeur: Any
+
+    @model_validator(mode="before")
+    @classmethod
+    def _depuis_yaml(cls, v: Any) -> Any:
+        if isinstance(v, dict) and set(v) - {"verbe", "valeur"}:
+            if len(v) != 1:
+                raise ValueError("une opération = un seul verbe")
+            (verbe, valeur), = v.items()
+            v = {"verbe": verbe, "valeur": valeur}
+        verbe, valeur = v.get("verbe"), v.get("valeur")
+        if verbe not in VERBES_CONVERSION:
+            raise ValueError(f"verbe inconnu « {verbe} » ({', '.join(VERBES_CONVERSION)})")
+        if verbe == "supprimer":
+            valeur = [_zone(z) for z in (valeur if isinstance(valeur, list) else [valeur])]
+        elif verbe in ("ajouter", "ajouter_si_absente"):
+            if not isinstance(valeur, str) or len(valeur) < 4 or valeur[3] != " ":
+                raise ValueError(f"{verbe} : ligne « ZZZ II$a… » attendue")
+        elif verbe == "renumeroter":
+            if not isinstance(valeur, dict) or not valeur:
+                raise ValueError("renumeroter : {ancienne: nouvelle} attendu")
+            valeur = {_zone(a): _zone(b) for a, b in valeur.items()}
+        elif verbe == "position":
+            if not isinstance(valeur, dict) or not all(valeur.get(k) for k in ("zone", "positions", "de", "par")):
+                raise ValueError("position : clés zone, positions (« 4-7 »), de, par attendues")
+            debut, _, fin = str(valeur["positions"]).partition("-")
+            valeur = {**valeur, "zone": _zone(valeur["zone"]), "sous_zone": str(valeur.get("sous_zone") or "a"),
+                      "debut": int(debut), "fin": int(fin or debut)}
+        elif verbe == "retirer_autorite":
+            if not isinstance(valeur, dict) or not valeur.get("ppn"):
+                raise ValueError("retirer_autorite : clé ppn attendue")
+            valeur = {**valeur, "ppn": str(valeur["ppn"]), "zones": [_zone(z) for z in valeur.get("zones") or []]}
+        elif verbe in ("remplacer", "retirer", "prefixer"):
+            if not isinstance(valeur, dict) or not valeur.get("texte"):
+                raise ValueError(f"{verbe} : clé texte attendue")
+            if verbe == "remplacer" and "par" not in valeur:
+                raise ValueError("remplacer : clé par attendue")
+            if verbe == "retirer" and not valeur.get("zone"):
+                raise ValueError("retirer : clé zone attendue")
+            valeur = {**valeur, "zones": [_zone(z) for z in (valeur.get("zones") or ([valeur["zone"]] if valeur.get("zone") else []))]}
+        elif not isinstance(valeur, str) or not valeur.strip():
+            raise ValueError(f"{verbe} : texte attendu")
+        return {"verbe": verbe, "valeur": valeur}
+
+    def texte(self) -> str:
+        v = self.valeur
+        if self.verbe == "supprimer":
+            return "supprimer " + ", ".join(v)
+        if self.verbe == "renumeroter":
+            return "renuméroter " + ", ".join(f"{a} → {b}" for a, b in v.items())
+        if self.verbe == "remplacer":
+            return f"remplacer « {v['texte']} » par « {v['par']} »" + (f" dans {', '.join(v['zones'])}" if v["zones"] else "")
+        if self.verbe == "retirer":
+            return f"retirer « {v['texte']} » de {', '.join(v['zones'])}"
+        if self.verbe == "prefixer":
+            return f"préfixer {', '.join(v['zones'])} par « {v['texte']} »"
+        if self.verbe == "position":
+            return f"{v['zone']} ${v['sous_zone']} positions {v['debut']}-{v['fin']} : code « {v['de']} » → « {v['par']} »"
+        if self.verbe == "retirer_autorite":
+            return f"retirer le lien $3{v['ppn']} et son libellé" + (f" dans {', '.join(v['zones'])}" if v["zones"] else "")
+        libelles = {"ajouter": "ajouter", "ajouter_si_absente": "ajouter si absente", "verifier": "à vérifier",
+                    "a_faire": "à faire dans WinIBW"}
+        return f"{libelles[self.verbe]} : {v}"
+
+
+class ScriptConversion(BaseModel):
+    """`regles/conversions/<id>.yaml` : conversion vers une notice cible, quand les valeurs de
+    la décision (type, ephe, status, thesis_state…) correspondent à `quand`."""
+
+    id: str
+    libelle: str = ""
+    origine: str = Field("", description="d'où vient le script (ex. script Abes)")
+    statut: str = Field("à valider", description="validé | à valider")
+    notice: str = Field(description="notice cible (variante), comme dans le pipeline")
+    quand: dict[str, Any] = Field(default_factory=dict, description="valeurs de la décision (une valeur ou une liste)")
+    operations: list[Operation]
+    fichier: str = ""
+
+    def correspond(self, faits: dict[str, Any]) -> bool:
+        for k, v in self.quand.items():
+            admis = v if isinstance(v, list) else [v]
+            if faits.get(k) not in admis:
+                return False
+        return True
+
+
 class Regles(BaseModel):
     """Règles chargées, avec leur provenance et leur version."""
 
@@ -131,6 +245,7 @@ class Regles(BaseModel):
     socle: Socle
     variantes: dict[str, Variante] = Field(default_factory=dict)
     alertes: dict[str, FamilleAlerte] = Field(default_factory=dict, description="familles d'alertes affichées")
+    conversions: dict[str, ScriptConversion] = Field(default_factory=dict, description="scripts de conversion")
 
     emplacement: str = Field(description="dossier des règles")
     horodatage: datetime
