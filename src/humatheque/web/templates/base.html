@@ -23,15 +23,16 @@
   {% block tete %}{% endblock %}
 </head>
 <body hx-boost="true" class="min-h-screen flex flex-col">
-  <div class="bg-primaire text-white flex items-center gap-3 pr-3 md:pr-6">
+  {# Barre du haut (retour du 04/12) : passe sur deux lignes sur mobile, la recherche en dessous #}
+  <div class="bg-primaire text-white flex flex-wrap items-center gap-x-3 gap-y-1 pr-3 md:pr-6 pb-2 sm:pb-0">
     <a href="/" class="flex items-center gap-3 h-11 px-4 md:px-6 no-underline text-white hover:text-white w-fit">
-      <span class="font-semibold tracking-tight">Humathèque</span><span class="text-white/80">POC catalogage</span></a>
+      <span class="font-semibold tracking-tight">Humathèque</span><span class="hidden sm:inline text-white/80">POC catalogage</span></a>
     {% if projets is defined and projets %}
     {# Projet courant (décision du 04/12) : tout ce qui suit (lots, admin, règles) est celui du projet #}
-    <form method="post" action="/projet" hx-boost="false" class="flex items-center gap-2">
+    <form method="post" action="/projet" hx-boost="false" class="flex items-center gap-2 min-w-0">
       <label class="sr-only" for="projet-courant">Projet</label>
       <select id="projet-courant" name="projet" onchange="this.form.submit()"
-              class="h-8 rounded-full bg-white/15 text-white text-sm font-semibold px-3 border border-white/30 focus:outline-none [&>option]:text-encre">
+              class="h-8 max-w-[11rem] sm:max-w-none rounded-full bg-white/15 text-white text-sm font-semibold px-3 border border-white/30 focus:outline-none [&>option]:text-encre">
         {% for p in projets %}<option value="{{ p.id }}" {% if projet and p.id == projet.id %}selected{% endif %}>{{ p.nom }}</option>{% endfor %}
       </select>
       <noscript><button class="text-xs underline">OK</button></noscript>
@@ -39,7 +40,7 @@
     </form>
     {% endif %}
     {# Recherche dans tous les lots (décision du 04/12) #}
-    <form role="search" action="/recherche" method="get" class="ml-auto w-full max-w-xs">
+    <form role="search" action="/recherche" method="get" class="w-full pl-4 sm:pl-0 sm:ml-auto sm:w-72 lg:w-80">
       <label class="sr-only" for="recherche-globale">Rechercher dans tous les lots</label>
       <input id="recherche-globale" type="search" name="q" value="{{ request.query_params.get('q', '') if request.url.path == '/recherche' else '' }}"
              placeholder="Rechercher un document…" autocomplete="off"
@@ -49,7 +50,7 @@
   <div class="flex-1 md:flex">
   {% block rail %}
   <nav aria-label="Navigation principale" class="bg-rail md:w-24 flex-none">
-   <div class="flex md:flex-col items-center gap-3 md:gap-4 px-3 py-2 md:px-0 md:py-5 md:sticky md:top-0">
+   <div class="flex md:flex-col items-center gap-3 md:gap-4 px-3 py-2 md:px-0 md:py-5 md:sticky md:top-0 overflow-x-auto">
     <a href="/" aria-label="Humathèque · accueil" class="w-12 h-12 rounded-[14px] bg-primaire text-white flex items-center justify-center text-xl font-bold no-underline hover:text-white md:mb-3">h</a>
     {{ lien_rail("/", "Accueil", chemin == "/", '<path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/>') }}
     {{ lien_rail("/lots", "Lots", chemin.startswith(("/lots", "/dossiers")), '<rect x="3" y="3" width="7" height="9" rx="2"/><rect x="14" y="3" width="7" height="5" rx="2"/><rect x="14" y="12" width="7" height="9" rx="2"/><rect x="3" y="16" width="7" height="5" rx="2"/>') }}
@@ -89,7 +90,8 @@
       <span class="font-semibold">Erreur</span><span id="bandeau-erreur-texte" class="flex-1"></span>
       <button type="button" class="btn-icone w-7 h-7 text-sortie-fonce" onclick="this.parentElement.hidden = true" aria-label="Fermer">✕</button>
     </div>
-    <main class="w-full max-w-[1400px] px-4 md:px-8 pt-2 pb-16">
+    {# Pleine largeur sur tous les écrans (retour du 04/12) : plus de plafond à 1400 px #}
+    <main class="w-full min-w-0 px-4 md:px-8 pt-2 pb-16">
       {% block contenu %}{% endblock %}
     </main>
   </div>

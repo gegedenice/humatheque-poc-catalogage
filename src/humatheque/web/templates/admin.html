@@ -120,7 +120,7 @@
   <div><h2 class="mb-1">Services du projet</h2>
     <p class="text-[13px] text-sourdine">Un service désactivé n'est pas appelé : ses étapes sont ignorées (ex. Dewey hors des thèses). Une adresse vide reprend celle de <span class="font-mono">.env</span> ; les clés restent dans <span class="font-mono">.env</span>. Les seuils se règlent dans « Paramètres avancés » ci-dessus. Un autre service à l'interface différente (ex. idref-resolver) demande un client dédié.</p></div>
   <form method="post" action="/admin/services-projet" class="flex flex-col gap-2">
-    <div class="grid grid-cols-[auto_minmax(9rem,auto)_minmax(14rem,1fr)] gap-x-3 gap-y-2 items-center max-w-4xl">
+    <div class="grid grid-cols-[auto_minmax(0,auto)_minmax(0,1fr)] sm:grid-cols-[auto_minmax(9rem,auto)_minmax(14rem,1fr)] gap-x-3 gap-y-2 items-center max-w-4xl">
       <span class="etiquette mb-0">Actif</span><span class="etiquette mb-0">Service</span><span class="etiquette mb-0">Adresse (vide : .env)</span>
       {% for code, s in services_projet.items() %}
       <input type="checkbox" class="accent-primaire" name="actif.{{ code }}" value="1" {% if s.actif %}checked{% endif %} aria-label="Activer {{ s.nom }}">
@@ -142,7 +142,7 @@
   <div><h2 class="mb-1">Buckets S3</h2>
     <p class="text-[13px] text-sourdine">Buckets du serveur MinIO de <span class="font-mono">.env</span> dans lesquels le projet travaille : balayage sur l'accueil et balayages automatiques (tous les buckets cochés). Le préfixe limite le balayage à un dossier du bucket.</p></div>
   <form method="post" action="/admin/buckets" class="flex flex-col gap-2">
-    <div class="grid grid-cols-[auto_minmax(10rem,1fr)_minmax(10rem,1fr)_auto] gap-x-3 gap-y-2 items-center max-w-3xl">
+    <div class="grid grid-cols-[auto_minmax(0,1fr)_minmax(0,1fr)_auto] sm:grid-cols-[auto_minmax(10rem,1fr)_minmax(10rem,1fr)_auto] gap-x-3 gap-y-2 items-center max-w-3xl">
       <span class="etiquette mb-0">Utiliser</span><span class="etiquette mb-0">Bucket</span><span class="etiquette mb-0">Préfixe</span><span class="etiquette mb-0">Affiché</span>
       {% for nom in (buckets_accessibles or (buckets_projet | map(attribute="bucket") | list)) %}
       <input type="checkbox" class="accent-primaire" name="bucket" value="{{ nom }}" {% if nom in choisis %}checked{% endif %} aria-label="Utiliser {{ nom }}">
@@ -166,7 +166,7 @@
   <div><h2 class="mb-1">Catalogueurs</h2>
     <p class="text-[13px] text-sourdine">Proposés dans le sélecteur « Catalogueur » de toutes les pages et pour l'assignation des documents à reprendre. L'adresse sert au lien « Prévenir par mail » (votre messagerie s'ouvre, rien n'est envoyé par l'application).</p></div>
   <form method="post" action="/admin/catalogueurs" class="flex flex-col gap-2">
-    <div class="grid grid-cols-[minmax(10rem,1fr)_minmax(14rem,1.5fr)_auto] gap-2 items-center max-w-3xl">
+    <div class="grid grid-cols-[minmax(0,1fr)_minmax(0,1.5fr)_auto] sm:grid-cols-[minmax(10rem,1fr)_minmax(14rem,1.5fr)_auto] gap-2 items-center max-w-3xl">
       <span class="etiquette mb-0">Nom</span><span class="etiquette mb-0">Adresse électronique</span><span class="etiquette mb-0">Retirer</span>
       {% for c in catalogueurs %}
       <input class="champ champ-sm" name="c.{{ loop.index0 }}.nom" value="{{ c.nom }}" aria-label="Nom">

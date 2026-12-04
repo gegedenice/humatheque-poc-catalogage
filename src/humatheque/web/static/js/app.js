@@ -121,3 +121,51 @@
     if (modifie && document.body.contains(modifie)) { e.preventDefault(); e.returnValue = ""; }
   });
 })();
+
+// Nombre de lignes affichées d'un tableau (retour du 04/12) : curseur par pas de 10,
+// mémorisé dans le navigateur, réappliqué après chaque remplacement de fragment HTMX.
+// Une ligne masquée n'est pas cochée par « Tout cocher ».
+(function () {
+  "use strict";
+  var CLE = "humatheque.lignes";
+
+  function lire() {
+    try { return parseInt(localStorage.getItem(CLE), 10) || 10; } catch (e) { return 10; }
+  }
+  function ecrire(n) {
+    try { localStorage.setItem(CLE, String(n)); } catch (e) { /* navigation privée */ }
+  }
+  function appliquer(bloc, n) {
+    var table = document.querySelector(bloc.getAttribute("data-limite-lignes"));
+    var curseur = bloc.querySelector('input[type="range"]');
+    var sortie = bloc.querySelector("output");
+    if (!table || !curseur) return;
+    var lignes = table.querySelectorAll("tbody tr[data-ligne]");
+    n = Math.max(10, Math.min(n, parseInt(curseur.max, 10)));
+    curseur.value = n;
+    lignes.forEach(function (tr, i) {
+      tr.hidden = i >= n;
+      if (tr.hidden) tr.querySelectorAll('input[type="checkbox"]').forEach(function (c) { c.checked = false; });
+    });
+    if (sortie) sortie.textContent = Math.min(n, lignes.length) + " sur " + lignes.length;
+  }
+  function tout(racine) {
+    (racine || document).querySelectorAll("[data-limite-lignes]").forEach(function (b) { appliquer(b, lire()); });
+  }
+  document.addEventListener("input", function (e) {
+    var bloc = e.target.closest("[data-limite-lignes]");
+    if (!bloc) return;
+    ecrire(parseInt(e.target.value, 10));
+    appliquer(bloc, lire());
+  });
+  document.addEventListener("click", function (e) {
+    var bouton = e.target.closest("[data-toutes-lignes]");
+    if (!bouton) return;
+    var bloc = bouton.closest("[data-limite-lignes]");
+    var max = parseInt(bloc.querySelector('input[type="range"]').max, 10);
+    ecrire(max);
+    appliquer(bloc, max);
+  });
+  document.addEventListener("DOMContentLoaded", function () { tout(); });
+  document.addEventListener("htmx:afterSettle", function () { tout(); });
+})();

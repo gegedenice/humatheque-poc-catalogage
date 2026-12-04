@@ -67,24 +67,35 @@
     <a href="/lots/{{ vue.lot.id }}" hx-get="/lots/{{ vue.lot.id }}/documents" hx-target="#liste-documents" hx-swap="outerHTML"
        onclick="var r = document.getElementById('recherche-lot'); if (r) r.value = '';">retirer les filtres</a></p>
   {% endif %}
-  <div class="defilant"><table class="tableau table-fixed min-w-[900px]">
+  {% set nb_lignes = vue.file | length %}
+  {% if nb_lignes > 10 %}
+  {# Retour du 04/12 : 10 lignes par défaut, réglables au curseur (mémorisé dans le navigateur) #}
+  <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm" data-limite-lignes="#table-documents">
+    <label for="lignes-lot" class="text-sourdine">Lignes affichées</label>
+    <input id="lignes-lot" type="range" class="accent-primaire w-40 sm:w-56" min="10" max="{{ ((nb_lignes + 9) // 10) * 10 }}" step="10" value="10"
+           aria-describedby="lignes-lot-valeur">
+    <output id="lignes-lot-valeur" class="font-mono text-xs text-sourdine">10 sur {{ nb_lignes }}</output>
+    <button type="button" class="btn-discret btn-sm" data-toutes-lignes>Tout afficher</button>
+  </div>
+  {% endif %}
+  <div class="defilant"><table id="table-documents" class="tableau table-fixed min-w-[900px]">
     <thead><tr>
       {% if avec_selection %}<th class="w-10"><input type="checkbox" class="accent-primaire" aria-label="Tout cocher"
-        onclick="document.querySelectorAll('input[form=form-assigner][name=dossiers]').forEach(c => c.checked = this.checked)"></th>{% endif %}
+        onclick="document.querySelectorAll('input[form=form-assigner][name=dossiers]').forEach(c => { if (!c.closest('tr').hidden) c.checked = this.checked; })"></th>{% endif %}
       <th class="align-bottom">Document</th>
-      <th class="align-bottom w-48"><span class="block mb-1">Issue</span>
+      <th class="align-bottom w-48 xl:w-60"><span class="block mb-1">Issue</span>
         {% set opts = [] %}{% for v, l, n in issues if v == "tous" or n %}{% set _ = opts.append((v, l ~ " (" ~ n ~ ")")) %}{% endfor %}
         {{ filtre_colonne("filtre", vue.filtre, opts, "Filtrer par issue") }}</th>
-      <th class="align-bottom w-36"><span class="block mb-1">Étape</span>
+      <th class="align-bottom w-36 xl:w-48"><span class="block mb-1">Étape</span>
         {% set opts_e = [("", "Toutes les étapes")] %}{% for code, lib in vue.etapes_possibles.items() %}{% set _ = opts_e.append((code, lib)) %}{% endfor %}
         {{ filtre_colonne("etape", vue.etape, opts_e, "Filtrer par étape") }}</th>
-      {% if avec_assignation %}<th class="align-bottom w-36"><span class="block mb-1">Assigné à</span>
+      {% if avec_assignation %}<th class="align-bottom w-36 xl:w-44"><span class="block mb-1">Assigné à</span>
         {% set opts_a = [("", "Tous"), ("-", "Non assignés")] %}{% for c in catalogueurs %}{% set _ = opts_a.append((c.nom, c.nom ~ (" (moi)" if c.nom == auteur else ""))) %}{% endfor %}
         {{ filtre_colonne("assigne", vue.assigne, opts_a, "Filtrer par catalogueur assigné") }}</th>{% endif %}
       <th class="align-bottom w-1/4">Motif</th></tr></thead>
     <tbody>
     {% for l in vue.file %}
-      <tr>
+      <tr data-ligne>
         {% if avec_selection %}<td>{% if l.a_faire %}<input type="checkbox" class="accent-primaire" form="form-assigner" name="dossiers" value="{{ l.dossier_id }}" aria-label="Sélectionner {{ l.titre or l.document_id }}">{% endif %}</td>{% endif %}
         <td><a class="block font-semibold text-encre hover:text-primaire hover:underline break-words" href="/dossiers/{{ l.dossier_id }}">{{ (l.titre or l.document_id) | truncate(90) }}</a>
           {% if l.auteur %}<span class="block text-xs text-sourdine">{{ l.auteur | truncate(60) }}</span>{% endif %}
