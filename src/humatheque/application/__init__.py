@@ -897,7 +897,7 @@ class Application(Administration, AdministrationRegles, Studio, Prompts, Catalog
         """Validation groupée (décision du 04/12) : valide, au nom de `auteur`, les notices
         créées ou converties du lot qui n'ont aucun point à valider. Laisse (avec le motif) :
         point de reprise ouvert, alerte, valeur à vérifier, régénération en attente, erreur
-        dans la notice. Le statut « à valider » d'une règle (socle, variante) ne compte pas :
+        dans la notice. Le statut « à valider » d'une règle (modèle de notice) ne compte pas :
         il porte sur la règle, pas sur le document."""
         if not auteur.strip():
             raise ActionImpossible("choisir le catalogueur qui valide")

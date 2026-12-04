@@ -17,14 +17,23 @@ from pydantic import ValidationError
 
 from humatheque.config import Reglages, reglages as reglages_par_defaut
 from humatheque.regles.modeles import (
-    EtapePipeline, FamilleAlerte, Regles, ScriptConversion, Socle, Variable, Variante, ZoneRegle,
+    EtapePipeline, FamilleAlerte, ModeleNotice, Regles, ScriptConversion, Variable, ZoneRegle,
 )
 
 FICHIER_VARIABLES = "variables.yaml"
 FICHIER_PIPELINE = "pipeline.yaml"
 FICHIER_ALERTES = "alertes.yaml"
-FICHIER_SOCLE = "notice/socle.yaml"
-DOSSIER_VARIANTES = "notice/variantes"
+DOSSIER_NOTICES = "notice"  # un fichier par modèle de notice (décision du 04/12)
+ENTETE_NOTICE = """\
+# Modèle de notice (studio, onglet « Notice UNIMARC ») : toutes les zones de la
+# notice, champ par champ. Fichier écrit par le studio ; un nouveau modèle se crée
+# en dupliquant celui-ci. Chaque zone a un identifiant, une étiquette, des
+# indicateurs et des sous-zones configurables :
+#   constante | variable (attribut) | parties (composition) | autorite (rendu)
+#   prefixe, suffixe ; liste : repeter | joindre (separateur, dernier)
+#   si_absente : omettre | repli (valeur) | verification (humaine)
+# rendus : mode de rendu d'une autorité selon son type (personne, organisme).
+"""
 DOSSIER_CONVERSIONS = "conversions"
 
 
@@ -40,9 +49,9 @@ class ReglesInvalides(Exception):
 
 def fichiers_regles(dossier: Path) -> list[str]:
     """Chemins relatifs des fichiers de règles, dans l'ordre de lecture."""
-    variantes = sorted(p.relative_to(dossier).as_posix() for p in (dossier / DOSSIER_VARIANTES).glob("*.yaml"))
+    notices = sorted(p.relative_to(dossier).as_posix() for p in (dossier / DOSSIER_NOTICES).glob("*.yaml"))
     conversions = sorted(p.relative_to(dossier).as_posix() for p in (dossier / DOSSIER_CONVERSIONS).glob("*.yaml"))
-    return [FICHIER_VARIABLES, FICHIER_PIPELINE, FICHIER_ALERTES, FICHIER_SOCLE, *variantes, *conversions]
+    return [FICHIER_VARIABLES, FICHIER_PIPELINE, FICHIER_ALERTES, *notices, *conversions]
 
 
 def lire_textes(dossier: Path) -> dict[str, str]:
@@ -130,32 +139,25 @@ def construire(textes: dict[str, str], *, emplacement: str) -> Regles:
             except ValidationError as err:
                 problemes += _erreurs_pydantic(FICHIER_ALERTES, str(code), err)
 
-    # --- notice/socle.yaml
-    brut = _yaml(FICHIER_SOCLE, textes.get(FICHIER_SOCLE, ""))
-    socle = Socle(zones=[], fichier=FICHIER_SOCLE)
-    if _attendu(FICHIER_SOCLE, isinstance(brut, dict) and isinstance(brut.get("zones"), list),
-                "clés rendus et zones attendues", problemes):
-        socle = Socle(rendus={str(k): str(v) for k, v in (brut.get("rendus") or {}).items()},
-                      zones=_zones(FICHIER_SOCLE, brut["zones"], "socle", problemes), fichier=FICHIER_SOCLE)
-
-    # --- notice/variantes/*.yaml
-    variantes: dict[str, Variante] = {}
-    for rel in sorted(k for k in textes if k.startswith(DOSSIER_VARIANTES + "/")):
-        v = _yaml(rel, textes[rel])
-        if not _attendu(rel, isinstance(v, dict) and v.get("variante"), "clé variante attendue", problemes):
+    # --- notice/*.yaml : un modèle de notice complet par fichier
+    notices: dict[str, ModeleNotice] = {}
+    for rel in sorted(k for k in textes if k.startswith(DOSSIER_NOTICES + "/") and k.count("/") == 1):
+        m = _yaml(rel, textes[rel])
+        if not _attendu(rel, isinstance(m, dict) and m.get("notice") and isinstance(m.get("zones") or [], list),
+                        "clés notice et zones attendues", problemes):
             continue
-        nom = str(v["variante"])
+        nom = str(m["notice"])
         try:
-            variante = Variante.model_validate({
-                **{k: x for k, x in v.items() if k not in ("ajouter", "remplacer")}, "fichier": rel,
-                "ajouter": _zones(rel, v.get("ajouter") or [], nom, problemes),
-                "remplacer": _zones(rel, v.get("remplacer") or [], nom, problemes)})
+            modele = ModeleNotice.model_validate({
+                **{k: x for k, x in m.items() if k not in ("zones", "rendus")}, "notice": nom, "fichier": rel,
+                "rendus": {str(k): str(v) for k, v in (m.get("rendus") or {}).items()},
+                "zones": _zones(rel, m.get("zones") or [], nom, problemes)})
         except ValidationError as e:
             problemes += _erreurs_pydantic(rel, "", e)
             continue
-        if nom in variantes:
-            problemes.append((rel, "", f"variante « {nom} » déjà définie dans {variantes[nom].fichier}"))
-        variantes[nom] = variante
+        if nom in notices:
+            problemes.append((rel, "", f"modèle de notice « {nom} » déjà défini dans {notices[nom].fichier}"))
+        notices[nom] = modele
 
     # --- conversions/*.yaml (scripts de conversion, décision du 03/12)
     conversions: dict[str, ScriptConversion] = {}
@@ -173,7 +175,7 @@ def construire(textes: dict[str, str], *, emplacement: str) -> Regles:
 
     if problemes:
         raise ReglesInvalides(problemes)
-    return Regles(variables=variables, communes=communes, etapes=etapes, socle=socle, variantes=variantes,
+    return Regles(variables=variables, communes=communes, etapes=etapes, notices=notices,
                   alertes=alertes, conversions=conversions,
                   emplacement=emplacement, horodatage=datetime.now(UTC), empreinte=_empreinte(textes),
                   textes=dict(textes))

@@ -21,7 +21,7 @@ from services_simules import EXTRACTION, simuler
 @pytest.fixture
 def app(tmp_path):
     """Racine isolée : spec/ copiée, data/ vide."""
-    shutil.copytree(RACINE / "projets" / "theses-memoires" / "regles", tmp_path / "projets" / "theses-memoires" / "regles", ignore=shutil.ignore_patterns("archives"))
+    shutil.copytree(RACINE / "projets" / "theses-memoires", tmp_path / "projets" / "theses-memoires", ignore=shutil.ignore_patterns("archives"))
     reglages = Reglages(_env_file=None).model_copy(update={"racine": tmp_path})
     return Application(store=Store(tmp_path / "data" / "t.db"), reglages=reglages,
                        fabrique=lambda s, f: sim.services(s, f), executeur=ExecuteurSynchrone())
@@ -47,7 +47,7 @@ def test_accueil_etat_de_la_spec(app):
 
 def test_recharger_spec(app):
     avant = app.etat_spec()
-    profil = app.reglages.dossier_regles / "notice" / "socle.yaml"
+    profil = app.reglages.dossier_regles / "notice" / "these-originale-imprimee.yaml"
     profil.write_text(profil.read_text(encoding="utf-8").replace("variable: langue\n", "variable: langue_x\n", 1),
                       encoding="utf-8")
     apres = app.recharger_spec()

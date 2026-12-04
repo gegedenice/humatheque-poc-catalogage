@@ -2,7 +2,7 @@
 {# Éditeur d'une zone de la notice (studio, onglet « Notice UNIMARC »).
    Les boutons « brouillon » renvoient le formulaire au serveur, qui le réaffiche
    modifié (ajout de sous-zone, changement de sorte de valeur…) sans rien écrire ;
-   « Enregistrer » écrit le socle ou la variante après passage du vérificateur. #}
+   « Enregistrer » écrit le modèle de notice affiché (et lui seul) après passage du vérificateur. #}
 {% set z = zone %}
 {% set types = vue_variables | dictsort %}
 {% macro brouillon(action, libelle, classe="btn-discret btn-sm", titre="") -%}
@@ -13,7 +13,7 @@
   <div class="flex items-start gap-3">
     <div class="flex-1">
       <h3 id="titre-zone" class="flex items-center gap-2"><span class="font-mono text-primaire">{{ z.zone or "…" }}</span> {{ z.libelle or ("Nouvelle zone" if not ancien_id else "") }}</h3>
-      <p class="text-xs text-sourdine">{% if variante == "socle" %}Socle commun : s'applique à toutes les variantes{% else %}Variante <span class="font-mono">{{ variante }}</span> · {{ {"socle": "zone du socle", "modifiée": "zone du socle modifiée pour cette variante", "ajoutée": "zone propre à cette variante"}[origine] if origine else "nouvelle zone de la variante" }}{% endif %}</p>
+      <p class="text-xs text-sourdine">Modèle <span class="font-mono">{{ modele }}</span> : la modification ne touche que ce modèle.</p>
     </div>
     <button type="button" class="btn-icone" aria-label="Fermer" onclick="document.getElementById('editeur-zone').innerHTML = ''">✕</button>
   </div>
@@ -21,16 +21,15 @@
   {% if refus_zone %}<div class="carte-alerte"><h4 class="font-semibold mb-1">Enregistrement refusé : erreurs bloquantes</h4>{% with rapport = refus_zone %}{% include "_regles_rapport.html" %}{% endwith %}</div>{% endif %}
 
   <form method="post" action="/admin/regles/notice/zone" hx-boost="false" class="flex flex-col gap-4" id="form-zone">
-    <input type="hidden" name="variante" value="{{ variante }}">
+    <input type="hidden" name="modele" value="{{ modele }}">
     <input type="hidden" name="ancien_id" value="{{ ancien_id or '' }}">
-    <input type="hidden" name="origine" value="{{ origine or '' }}">
     <div class="grid gap-3 grid-cols-[5rem_6rem_1fr]">
       <label class="block"><span class="etiquette">Étiquette</span>
         <input class="champ champ-sm font-mono" name="zone" value="{{ z.zone }}" pattern="[0-9]{3}" maxlength="3" required></label>
       <label class="block"><span class="etiquette">Indicateurs</span>
         <input class="champ champ-sm font-mono" name="indicateurs" value="{{ z.indicateurs or '' }}" maxlength="2" placeholder="(contrôle)"></label>
       <label class="block"><span class="etiquette">Identifiant</span>
-        <input class="champ champ-sm font-mono" name="id" value="{{ z.id }}" required {% if ancien_id %}readonly title="identifiant fixé : les variantes s'y réfèrent"{% endif %}></label>
+        <input class="champ champ-sm font-mono" name="id" value="{{ z.id }}" required {% if ancien_id %}readonly title="identifiant fixé à la création de la zone"{% endif %}></label>
       <label class="block col-span-3"><span class="etiquette">Libellé</span>
         <input class="champ champ-sm" name="libelle" value="{{ z.libelle }}"></label>
     </div>
@@ -111,7 +110,7 @@
                 </select></label>
               <label class="block"><span class="etiquette">Rendu</span>
                 <select class="champ champ-sm" name="{{ p }}rendu">
-                  <option value="">rendu du type (socle)</option>
+                  <option value="">rendu du type (réglé pour le modèle)</option>
                   {% for m, d in modes_rendu.items() %}<option value="{{ m }}" {% if m == sz.rendu %}selected{% endif %}>{{ d }}</option>{% endfor %}
                 </select></label>
             </div>
@@ -160,29 +159,17 @@
     <div class="flex flex-wrap items-center gap-2 border-t border-filet pt-3">
       <label class="text-sm text-sourdine flex items-center gap-2">Catalogueur {{ selecteur_catalogueur(auteur, catalogueurs, "champ champ-sm w-40 rounded-full") }}</label>
       <span class="flex-1"></span>
-      {% if variante == "socle" %}
-        <button class="btn-principal btn-sm" name="portee" value="socle">Enregistrer</button>
-      {% elif origine == "socle" %}
-        <button class="btn btn-sm" name="portee" value="socle" title="modifie la zone pour toutes les variantes">Enregistrer dans le socle</button>
-        <button class="btn-principal btn-sm" name="portee" value="variante">Enregistrer pour cette variante</button>
-      {% else %}
-        <button class="btn-principal btn-sm" name="portee" value="variante">Enregistrer</button>
-      {% endif %}
+      <button class="btn-principal btn-sm">Enregistrer</button>
     </div>
   </form>
 
   {% if ancien_id %}
-  <form method="post" action="/admin/regles/notice/zone/operation" hx-boost="false" class="flex flex-wrap items-center gap-2"
-        onsubmit="return confirm('Confirmer : ' + event.submitter.textContent.trim() + ' ?')">
-    <input type="hidden" name="variante" value="{{ variante }}"><input type="hidden" name="id" value="{{ ancien_id }}">
+  <form method="post" action="/admin/regles/notice/zone/supprimer" hx-boost="false" class="flex flex-wrap items-center gap-2"
+        onsubmit="return confirm('Supprimer la zone {{ z.zone }} de ce modèle ?')">
+    <input type="hidden" name="modele" value="{{ modele }}"><input type="hidden" name="id" value="{{ ancien_id }}">
     <input type="hidden" name="auteur" value="{{ auteur }}">
-    <span class="text-xs text-sourdine mr-auto">{% if not auteur %}Indiquez votre nom (enregistrez une fois) pour ces actions.{% endif %}</span>
-    {% if variante == "socle" %}<button class="btn-discret btn-sm text-sortie" name="operation" value="supprimer" {% if not auteur %}disabled{% endif %}>Supprimer la zone du socle</button>
-    {% elif retiree %}<button class="btn btn-sm" name="operation" value="remettre" {% if not auteur %}disabled{% endif %}>Remettre dans cette variante</button>
-    {% elif origine == "modifiée" %}<button class="btn-discret btn-sm" name="operation" value="revenir" {% if not auteur %}disabled{% endif %}>Revenir à la zone du socle</button>
-      <button class="btn-discret btn-sm text-sortie" name="operation" value="retirer" {% if not auteur %}disabled{% endif %}>Retirer de cette variante</button>
-    {% elif origine == "ajoutée" %}<button class="btn-discret btn-sm text-sortie" name="operation" value="supprimer" {% if not auteur %}disabled{% endif %}>Supprimer de la variante</button>
-    {% else %}<button class="btn-discret btn-sm text-sortie" name="operation" value="retirer" {% if not auteur %}disabled{% endif %}>Retirer de cette variante</button>{% endif %}
+    <span class="text-xs text-sourdine mr-auto">{% if not auteur %}Indiquez votre nom (enregistrez une fois) pour supprimer.{% endif %}</span>
+    <button class="btn-discret btn-sm text-sortie" {% if not auteur %}disabled{% endif %}>Supprimer la zone de ce modèle</button>
   </form>
   {% endif %}
 </section>

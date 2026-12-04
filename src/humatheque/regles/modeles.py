@@ -1,5 +1,5 @@
 """Modèles des règles de catalogage (SPEC §7, §8) : variables, pipeline (étapes et
-arbre de décision sur les codes renvoyés par les API), notice structurée (socle + variantes).
+arbre de décision sur les codes renvoyés par les API), notice structurée (un modèle complet par type de notice, décision du 04/12).
 
 Les fichiers YAML sont validés à la lecture ; aucune expression : les
 conditions sont des nœuds d'arbre, les zones des objets configurables.
@@ -64,7 +64,7 @@ class Noeud(BaseModel):
     branches: list[Noeud] = Field(default_factory=list)
     sinon: Noeud | None = Field(None, description="aucune sous-branche ne correspond")
     resultat: Resultat | None = None
-    notice: str | None = Field(None, description="conversion, création : notice cible (variante)")
+    notice: str | None = Field(None, description="conversion, création : modèle de notice cible")
     motif: str | None = None
     alerte: str | None = Field(None, description="poursuite avec alerte : texte de l'alerte")
 
@@ -223,7 +223,7 @@ class ScriptConversion(BaseModel):
     libelle: str = ""
     origine: str = Field("", description="d'où vient le script (ex. script Abes)")
     statut: str = Field("à valider", description="validé | à valider")
-    notice: str = Field(description="notice cible (variante), comme dans le pipeline")
+    notice: str = Field(description="modèle de notice cible, comme dans le pipeline")
     quand: dict[str, Any] = Field(default_factory=dict, description="valeurs de la décision (une valeur ou une liste)")
     operations: list[Operation]
     fichier: str = ""
@@ -242,8 +242,7 @@ class Regles(BaseModel):
     variables: dict[str, Variable]
     communes: dict[str, list[str]] = Field(default_factory=dict, description="variables lues à toutes les étapes")
     etapes: dict[str, EtapePipeline] = Field(default_factory=dict, description="pipeline, dans l'ordre")
-    socle: Socle
-    variantes: dict[str, Variante] = Field(default_factory=dict)
+    notices: dict[str, "ModeleNotice"] = Field(default_factory=dict, description="modèles de notice (regles/notice/)")
     alertes: dict[str, FamilleAlerte] = Field(default_factory=dict, description="familles d'alertes affichées")
     conversions: dict[str, ScriptConversion] = Field(default_factory=dict, description="scripts de conversion")
 
@@ -255,15 +254,15 @@ class Regles(BaseModel):
 
     @property
     def profils(self) -> dict[str, "NoticeModele"]:
-        """Notices-modèles résolues : socle + chaque variante."""
-        return {nom: resoudre(self.socle, v) for nom, v in self.variantes.items()}
+        """Notices-modèles, telles que les lit le générateur."""
+        return {nom: m.modele() for nom, m in self.notices.items()}
 
     @property
     def version(self) -> str:
         return f"{self.horodatage:%Y-%m-%dT%H:%M:%SZ} {self.empreinte}"
 
 
-# ------------------------------------------------------------------ notice structurée (socle + variantes)
+# ------------------------------------------------------------------ notice structurée (modèles de notice)
 SiAbsente = Literal["omettre", "repli", "verification"]
 
 
@@ -349,7 +348,7 @@ class ZoneRegle(BaseModel):
     a_valider: bool = Field(False, alias="à_valider")
     actif: bool = Field(True, description="false : zone documentée mais non produite")
     remarque: str | None = None
-    origine: str = Field("", description="socle ou nom de la variante (renseigné au chargement)")
+    origine: str = Field("", description="modèle de notice de la zone (renseigné au chargement)")
 
     @field_validator("id", "zone", "indicateurs", mode="before")
     @classmethod
@@ -396,30 +395,27 @@ class ZoneRegle(BaseModel):
         return f"{self.zone} {self.indicateurs or ''}{''.join(morceaux)}"
 
 
-class Variante(BaseModel):
-    """Variante d'une notice : modifications ciblées du socle."""
+class ModeleNotice(BaseModel):
+    """Modèle de notice (décision du 04/12, plus de socle commun) : toutes ses zones, champ
+    par champ, et le rendu de ses autorités. Un fichier `regles/notice/<notice>.yaml` par
+    modèle ; un nouveau modèle se crée en dupliquant un modèle existant."""
 
     model_config = ConfigDict(extra="forbid")
 
-    variante: str
+    notice: str
     libelle: str = ""
     description: str = ""
-    ajouter: list[ZoneRegle] = Field(default_factory=list)
-    remplacer: list[ZoneRegle] = Field(default_factory=list)
-    retirer: list[str] = Field(default_factory=list)
-    fichier: str = ""
-
-
-class Socle(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
     rendus: dict[str, str] = Field(default_factory=dict, description="type (personne, organisme) → mode de rendu")
-    zones: list[ZoneRegle]
+    zones: list[ZoneRegle] = Field(default_factory=list)
     fichier: str = ""
+
+    def modele(self) -> "NoticeModele":
+        return NoticeModele(profil=self.notice, libelle=self.libelle, fichier=self.fichier, zones=list(self.zones),
+                            rendus=dict(self.rendus))
 
 
 class NoticeModele(BaseModel):
-    """Notice-modèle résolue : socle + variante (ce que choisit une décision)."""
+    """Notice-modèle (ce que choisit une décision), lue par le générateur."""
 
     profil: str
     libelle: str = ""
@@ -431,12 +427,5 @@ class NoticeModele(BaseModel):
     def variables(self) -> list[str]:
         return list(dict.fromkeys(v for z in self.zones if z.actif for v in z.variables()))
 
-
-def resoudre(socle: Socle, v: Variante) -> NoticeModele:
-    """Socle + variante : retirer, remplacer en place, ajouter à la fin (tri par étiquette à la sortie)."""
-    remplacements = {z.id: z.model_copy(update={"origine": v.variante}) for z in v.remplacer}
-    zones = [remplacements.get(z.id, z) for z in socle.zones if z.id not in set(v.retirer)]
-    zones += [z.model_copy(update={"origine": v.variante}) for z in v.ajouter]
-    return NoticeModele(profil=v.variante, libelle=v.libelle, fichier=v.fichier, zones=zones, rendus=socle.rendus)
 
 Regles.model_rebuild()

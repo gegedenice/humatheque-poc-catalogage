@@ -1,58 +1,47 @@
-"""Studio de catalogage (SPEC §9.3) : édition de la notice structurée (socle et
-variantes).
+"""Studio de catalogage (SPEC §9.3) : édition des modèles de notice, champ par champ.
 
-Chaque enregistrement réécrit un seul fichier de `regles/` (socle ou variante)
-par `enregistrer_regles` : vérification, archive, journal,
-rechargement. Aucune règle ici : seulement la lecture et l'écriture des objets
-configurés dans l'interface.
+Décision du 04/12 : plus de socle commun. Chaque modèle de notice est un fichier complet
+`regles/notice/<notice>.yaml` (zones, sous-zones, rendu des autorités) ; un nouveau
+modèle se crée en dupliquant un modèle existant. Chaque enregistrement réécrit un seul
+fichier par `enregistrer_regles` (vérification, archive, journal, rechargement). Aucune
+règle ici : seulement la lecture et l'écriture des objets configurés dans l'interface.
 """
 
 from __future__ import annotations
 
+import re
 from typing import TYPE_CHECKING, Any
 
 import yaml
 from pydantic import BaseModel, Field
 
 from humatheque.application import ActionImpossible, Introuvable
-from humatheque.regles.chargement import FICHIER_SOCLE
-from humatheque.regles.modeles import NoticeModele, Variante, ZoneRegle
+from humatheque.regles.chargement import DOSSIER_NOTICES, ENTETE_NOTICE
+from humatheque.regles.modeles import ModeleNotice, Noeud, ZoneRegle
 from humatheque.regles.notice import RENDUS, productible
 
 if TYPE_CHECKING:
     from humatheque.application import Application
     from humatheque.application.regles_admin import EnregistrementRegles
 
-SOCLE = "socle"
+IDENT_MODELE = re.compile(r"^[a-z0-9][a-z0-9-]{1,60}$")
 
-ENTETE_SOCLE = """\
-# Socle de la notice : zones communes à toutes les variantes (studio, onglet
-# « Notice UNIMARC »). Fichier écrit par le studio ; chaque zone a un
-# identifiant, une étiquette, des indicateurs et des sous-zones configurables :
-#   constante | variable (attribut) | parties (composition) | autorite (rendu)
-#   prefixe, suffixe ; liste : repeter | joindre (separateur, dernier)
-#   si_absente : omettre | repli (valeur) | verification (humaine)
-# rendus : mode de rendu d'une autorité selon son type (personne, organisme).
-"""
-ENTETE_VARIANTE = """\
-# Variante de la notice : modifications ciblées du socle (studio, onglet
-# « Notice UNIMARC »). ajouter : zones propres à la variante ; remplacer :
-# zones du socle modifiées pour la variante (même id) ; retirer : ids du socle.
-"""
+
 class ZoneVue(BaseModel):
     zone: ZoneRegle
-    origine: str = Field(description="socle, modifiée (variante), ajoutée (variante)")
     productible: bool = True
-    retiree: bool = Field(False, description="zone du socle retirée par la variante")
 
 
 class VueNotice(BaseModel):
-    variante: str = Field(description="« socle » ou nom de la variante")
-    variantes: list[dict[str, str]]
+    modele: str = Field(description="identifiant du modèle de notice affiché")
+    libelle: str = ""
+    description: str = ""
+    modeles: list[dict[str, str]] = Field(description="tous les modèles (onglets) : nom, libelle")
     zones: list[ZoneVue]
     rendus: dict[str, str]
     modes_rendu: dict[str, str]
     fichier: str
+    utilise_par: list[str] = Field(default_factory=list, description="branches du pipeline et scripts qui y mènent")
 
 
 def _propre(z: ZoneRegle) -> dict[str, Any]:
@@ -66,58 +55,69 @@ def _propre(z: ZoneRegle) -> dict[str, Any]:
     return {k: d[k] for k in ordre if k in d}
 
 
-def _yaml(entete: str, donnees: dict[str, Any]) -> str:
-    return entete + "\n" + yaml.safe_dump(donnees, allow_unicode=True, sort_keys=False, width=110)
+def texte_modele(m: ModeleNotice) -> str:
+    """Modèle de notice → texte YAML du fichier (zones dans l'ordre de la notice)."""
+    d: dict[str, Any] = {"notice": m.notice, "libelle": m.libelle or m.notice}
+    if m.description:
+        d["description"] = m.description
+    d["rendus"] = dict(m.rendus)
+    d["zones"] = [_propre(z) for z in sorted(m.zones, key=lambda z: z.zone)]
+    return ENTETE_NOTICE + "\n" + yaml.safe_dump(d, allow_unicode=True, sort_keys=False, width=110)
+
+
+def _feuilles(noeuds: list[Noeud]) -> list[Noeud]:
+    sortie: list[Noeud] = []
+    for n in noeuds:
+        sortie += _feuilles(n.branches) if n.branches else [n]
+        if n.sinon is not None:
+            sortie += _feuilles([n.sinon])
+    return sortie
 
 
 class Studio:
     # -------------------------------------------------------------- notice : lecture
-    def vue_notice_modele(self: "Application", variante: str = SOCLE) -> VueNotice:
+    def _modele(self: "Application", nom: str) -> ModeleNotice:
+        m = self.regles.notices.get(nom)
+        if m is None:
+            raise Introuvable(f"modèle de notice {nom}")
+        return m
+
+    def utilisations_modele(self: "Application", nom: str) -> list[str]:
+        """Où le pipeline et les scripts de conversion mènent à ce modèle."""
         r = self.regles
-        variantes = [{"nom": SOCLE, "libelle": "Socle commun"}] + [
-            {"nom": n, "libelle": v.libelle or n} for n, v in r.variantes.items()]
-        if variante == SOCLE:
-            zones = [ZoneVue(zone=z, origine=SOCLE, productible=productible(r, z)) for z in r.socle.zones]
-            fichier = r.socle.fichier
-        else:
-            v = self._variante(variante)
-            modele: NoticeModele = r.profils[variante]
-            remplacees = {z.id for z in v.remplacer}
-            ajoutees = {z.id for z in v.ajouter}
-            zones = [ZoneVue(zone=z, productible=productible(r, z),
-                             origine="modifiée" if z.id in remplacees else "ajoutée" if z.id in ajoutees else SOCLE)
-                     for z in modele.zones]
-            zones += [ZoneVue(zone=z, origine=SOCLE, retiree=True, productible=False)
-                      for z in r.socle.zones if z.id in v.retirer]
-            fichier = v.fichier
-        zones.sort(key=lambda zv: zv.zone.zone)  # ordre de la notice (tri stable)
-        return VueNotice(variante=variante, variantes=variantes, zones=zones, rendus=r.socle.rendus,
-                         modes_rendu={k: d for k, (d, _, _) in RENDUS.items()}, fichier=fichier)
+        sortie = [e.libelle for e in r.etapes.values()
+                  if any(n.notice == nom for n in _feuilles([*e.branches, e.sinon]))]
+        sortie += [f"script de conversion {s.id}" for s in r.conversions.values() if s.notice == nom]
+        return list(dict.fromkeys(sortie))
 
-    def _variante(self: "Application", nom: str) -> Variante:
-        v = self.regles.variantes.get(nom)
-        if v is None:
-            raise Introuvable(f"variante {nom}")
-        return v
+    def vue_notice_modele(self: "Application", modele: str | None = None) -> VueNotice:
+        r = self.regles
+        if not r.notices:
+            raise Introuvable("aucun modèle de notice")
+        modele = modele if modele in r.notices else next(iter(r.notices))
+        m = r.notices[modele]
+        zones = sorted((ZoneVue(zone=z, productible=productible(r, z)) for z in m.zones), key=lambda zv: zv.zone.zone)
+        return VueNotice(modele=modele, libelle=m.libelle or modele, description=m.description,
+                         modeles=[{"nom": n, "libelle": x.libelle or n} for n, x in r.notices.items()],
+                         zones=zones, rendus=m.rendus, modes_rendu={k: d for k, (d, _, _) in RENDUS.items()},
+                         fichier=m.fichier, utilise_par=self.utilisations_modele(modele))
 
-    def zone_regle(self: "Application", variante: str, zone_id: str) -> ZoneRegle:
-        zones = self.regles.socle.zones if variante == SOCLE else (
-            self.regles.profils[self._variante(variante).variante].zones
-            + [z for z in self.regles.socle.zones if z.id in self._variante(variante).retirer])
-        z = next((z for z in zones if z.id == zone_id), None)
+    def zone_regle(self: "Application", modele: str, zone_id: str) -> ZoneRegle:
+        z = next((z for z in self._modele(modele).zones if z.id == zone_id), None)
         if z is None:
             raise Introuvable(f"zone {zone_id}")
         return z
 
-    def apercu_zone(self: "Application", zone: ZoneRegle, variante: str = SOCLE) -> tuple[list[str], list[str]]:
+    def apercu_zone(self: "Application", zone: ZoneRegle, modele: str | None = None) -> tuple[list[str], list[str]]:
         """Zone(s) produite(s) sur le contexte d'exemple : lignes WinIBW et vérifications demandées."""
         from humatheque.regles.notice import elements, rendre_zone
 
+        rendus = self.regles.notices[modele].rendus if modele in self.regles.notices else {}
         variables = self.exemple_variables()
         lignes, alertes = [], []
         try:
             for el in elements(zone, variables):
-                produite, r = rendre_zone(zone, variables, el, self.regles, self.regles.socle.rendus)
+                produite, r = rendre_zone(zone, variables, el, self.regles, rendus)
                 alertes += r.verifications
                 if produite:
                     lignes.append(produite.texte())
@@ -133,77 +133,69 @@ class Studio:
         return {n: {**v.model_dump(), "exemple": _apercu_valeur(exemple.get(n))} for n, v in self.regles.variables.items()}
 
     # -------------------------------------------------------------- notice : écriture
-    def _ecrire_socle(self: "Application", zones: list[ZoneRegle], auteur: str,
-                      rendus: dict[str, str] | None = None) -> "EnregistrementRegles":
-        texte = _yaml(ENTETE_SOCLE, {"rendus": rendus if rendus is not None else dict(self.regles.socle.rendus),
-                                     "zones": [_propre(z) for z in zones]})
-        return self.enregistrer_regles(FICHIER_SOCLE, texte, auteur)
+    def _ecrire_modele(self: "Application", m: ModeleNotice, auteur: str) -> "EnregistrementRegles":
+        return self.enregistrer_regles(m.fichier, texte_modele(m), auteur)
 
-    def _ecrire_variante(self: "Application", v: Variante, auteur: str) -> "EnregistrementRegles":
-        d: dict[str, Any] = {"variante": v.variante, "libelle": v.libelle}
-        if v.description:
-            d["description"] = v.description
-        if v.ajouter:
-            d["ajouter"] = [_propre(z) for z in v.ajouter]
-        if v.remplacer:
-            d["remplacer"] = [_propre(z) for z in v.remplacer]
-        if v.retirer:
-            d["retirer"] = list(v.retirer)
-        return self.enregistrer_regles(v.fichier, _yaml(ENTETE_VARIANTE, d), auteur)
-
-    def enregistrer_zone(self: "Application", variante: str, ancien_id: str | None, zone: ZoneRegle,
-                         portee: str, auteur: str) -> "EnregistrementRegles":
-        """Ajoute ou modifie une zone. `portee` : « socle » (toutes les variantes) ou
-        « variante » (remplacement ou ajout propre à la variante affichée)."""
+    def enregistrer_zone(self: "Application", modele: str, ancien_id: str | None, zone: ZoneRegle,
+                         auteur: str) -> "EnregistrementRegles":
+        """Ajoute ou modifie une zone du modèle (les autres modèles ne changent pas)."""
         if not zone.id.strip() or not zone.zone.strip():
             raise ActionImpossible("l'identifiant et l'étiquette de la zone sont requis")
-        socle = list(self.regles.socle.zones)
-        if portee == SOCLE:
-            i = next((k for k, z in enumerate(socle) if z.id == ancien_id), None) if ancien_id else None
-            if ancien_id and i is None:
-                raise ActionImpossible(f"la zone {ancien_id} n'est pas dans le socle : enregistrez-la pour la variante")
-            if i is None:
-                socle.append(zone)
-            else:
-                socle[i] = zone
-            return self._ecrire_socle(socle, auteur)
-        v = self._variante(variante).model_copy(deep=True)
-        ids_socle = {z.id for z in socle}
-        v.remplacer = [z for z in v.remplacer if z.id != ancien_id]
-        v.ajouter = [z for z in v.ajouter if z.id != ancien_id]
-        if zone.id in ids_socle:
-            v.remplacer.append(zone)
+        m = self._modele(modele).model_copy(deep=True)
+        i = next((k for k, z in enumerate(m.zones) if z.id == ancien_id), None) if ancien_id else None
+        if ancien_id and i is None:
+            raise Introuvable(f"zone {ancien_id}")
+        if any(z.id == zone.id for k, z in enumerate(m.zones) if k != i):
+            raise ActionImpossible(f"une zone d'identifiant « {zone.id} » existe déjà dans ce modèle")
+        if i is None:
+            m.zones.append(zone)
         else:
-            v.ajouter.append(zone)
-        return self._ecrire_variante(v, auteur)
+            m.zones[i] = zone
+        return self._ecrire_modele(m, auteur)
 
-    def modifier_presence_zone(self: "Application", variante: str, zone_id: str, operation: str,
-                               auteur: str) -> "EnregistrementRegles":
-        """Opérations sur une zone : retirer / remettre (variante), revenir au socle
-        (annule le remplacement), supprimer (socle ou zone ajoutée par la variante)."""
-        if variante == SOCLE:
-            if operation != "supprimer":
-                raise ActionImpossible(f"opération « {operation} » impossible sur le socle")
-            zones = [z for z in self.regles.socle.zones if z.id != zone_id]
-            if len(zones) == len(self.regles.socle.zones):
-                raise Introuvable(f"zone {zone_id}")
-            return self._ecrire_socle(zones, auteur)
-        v = self._variante(variante).model_copy(deep=True)
-        if operation == "retirer":
-            v.retirer = [*v.retirer, zone_id] if zone_id not in v.retirer else v.retirer
-            v.remplacer = [z for z in v.remplacer if z.id != zone_id]
-        elif operation == "remettre":
-            v.retirer = [i for i in v.retirer if i != zone_id]
-        elif operation == "revenir":
-            v.remplacer = [z for z in v.remplacer if z.id != zone_id]
-        elif operation == "supprimer":
-            v.ajouter = [z for z in v.ajouter if z.id != zone_id]
-        else:
-            raise ActionImpossible(f"opération « {operation} » inconnue")
-        return self._ecrire_variante(v, auteur)
+    def supprimer_zone(self: "Application", modele: str, zone_id: str, auteur: str) -> "EnregistrementRegles":
+        m = self._modele(modele).model_copy(deep=True)
+        zones = [z for z in m.zones if z.id != zone_id]
+        if len(zones) == len(m.zones):
+            raise Introuvable(f"zone {zone_id}")
+        m.zones = zones
+        return self._ecrire_modele(m, auteur)
 
-    def enregistrer_rendus(self: "Application", rendus: dict[str, str], auteur: str) -> "EnregistrementRegles":
+    def enregistrer_proprietes_modele(self: "Application", modele: str, libelle: str, description: str,
+                                      rendus: dict[str, str], auteur: str) -> "EnregistrementRegles":
+        """Libellé, description et rendu des autorités du modèle."""
         for t, mode in rendus.items():
             if mode not in RENDUS:
                 raise ActionImpossible(f"mode de rendu « {mode} » inconnu pour {t}")
-        return self._ecrire_socle(list(self.regles.socle.zones), auteur, rendus)
+        if not libelle.strip():
+            raise ActionImpossible("le libellé du modèle est requis")
+        m = self._modele(modele).model_copy(deep=True)
+        m.libelle, m.description, m.rendus = libelle.strip(), description.strip(), {**m.rendus, **rendus}
+        return self._ecrire_modele(m, auteur)
+
+    def dupliquer_modele(self: "Application", source: str, nom: str, libelle: str,
+                         auteur: str) -> "EnregistrementRegles":
+        """Nouveau modèle : copie complète d'un modèle existant (zones, rendus), sous un
+        nouvel identifiant. Le pipeline y mène ensuite par une branche « création » ou
+        « conversion » (onglet Pipeline)."""
+        nom = nom.strip().lower()
+        if not IDENT_MODELE.match(nom):
+            raise ActionImpossible("identifiant du modèle : minuscules, chiffres et tirets (ex. memoire-numerique)")
+        if nom in self.regles.notices:
+            raise ActionImpossible(f"le modèle {nom} existe déjà")
+        if not libelle.strip():
+            raise ActionImpossible("le libellé du modèle est requis")
+        src = self._modele(source)
+        m = src.model_copy(deep=True, update={"notice": nom, "libelle": libelle.strip(),
+                                              "description": f"dupliqué de « {src.libelle or source} »",
+                                              "fichier": f"{DOSSIER_NOTICES}/{nom}.yaml"})
+        return self.creer_fichier_regles(m.fichier, texte_modele(m), auteur)
+
+    def supprimer_modele(self: "Application", nom: str, auteur: str) -> "EnregistrementRegles":
+        """Retire un modèle que plus rien n'utilise (pipeline, scripts de conversion)."""
+        m = self._modele(nom)
+        if usages := self.utilisations_modele(nom):
+            raise ActionImpossible(f"modèle utilisé par : {', '.join(usages)} ; changer d'abord la notice cible")
+        if len(self.regles.notices) == 1:
+            raise ActionImpossible("le dernier modèle de notice ne se supprime pas")
+        return self.supprimer_fichier_regles(m.fichier, auteur)

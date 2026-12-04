@@ -52,6 +52,11 @@ def migrer(racine: Path) -> list[str]:
             faites.append(f"{ancien.relative_to(racine)} → {nouveau.relative_to(racine)}")
     if (projet / "regles").is_dir() and not (projet / FICHIER).exists():
         (projet / FICHIER).write_text(yaml.safe_dump({"nom": NOM_DEFAUT}, allow_unicode=True), encoding="utf-8")
+    # socle commun + variantes → un modèle de notice complet par variante (décision du 04/12)
+    from humatheque.regles.migration import fusionner_socle
+
+    for regles in sorted((racine / "projets").glob("*/regles")):
+        faites += [f"{regles.parent.name} : {x}" for x in fusionner_socle(regles)]
     data, cible = racine / "data", racine / "data" / "projets" / DEFAUT
     if (data / "humatheque.db").exists() and not (cible / "humatheque.db").exists():
         cible.mkdir(parents=True, exist_ok=True)

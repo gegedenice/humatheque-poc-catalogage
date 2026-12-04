@@ -1,4 +1,4 @@
-"""Fixtures communes : copie de regles/ dans une racine temporaire,
+"""Fixtures communes : copie des règles du projet dans une racine temporaire,
 modifiable fichier par fichier (règles fabriquées pour le vérificateur)."""
 
 from __future__ import annotations
@@ -37,34 +37,43 @@ class ReglesFabriquees:
     def lire(self, rel: str) -> Any:
         return yaml.safe_load(self.texte(rel))
 
+    def modeles(self, modele: str | None = None) -> list[str]:
+        """Fichiers des modèles de notice (tous, ou celui demandé)."""
+        if modele:
+            return [f"notice/{modele}.yaml"]
+        return sorted(f"notice/{p.name}" for p in (self.dossier / "notice").glob("*.yaml"))
+
     def ajouter_zone(self, ou: str, zone: dict) -> None:
-        """Ajoute une zone au socle (`ou` = « socle ») ou à une variante (`ajouter`)."""
-        if ou == "socle":
-            p = self.lire("notice/socle.yaml")
-            p["zones"].append(zone)
-            self.ecrire("notice/socle.yaml", p)
-        else:
-            p = self.lire(f"notice/variantes/{ou}.yaml")
-            p.setdefault("ajouter", []).append(zone)
-            self.ecrire(f"notice/variantes/{ou}.yaml", p)
+        """Ajoute une zone à tous les modèles de notice (`ou` = « tous ») ou à l'un d'eux."""
+        for rel in self.modeles(None if ou == "tous" else ou):
+            p = self.lire(rel)
+            p["zones"].append(dict(zone))
+            self.ecrire(rel, p)
 
-    def modifier_zone(self, id_: str, **champs: Any) -> None:
-        """Modifie une zone du socle."""
-        p = self.lire("notice/socle.yaml")
-        cibles = [z for z in p["zones"] if str(z["id"]) == id_]
-        assert cibles, f"aucune zone « {id_} » dans le socle"
-        for z in cibles:
-            z.update(champs)
-        self.ecrire("notice/socle.yaml", p)
+    def modifier_zone(self, id_: str, modele: str | None = None, **champs: Any) -> None:
+        """Modifie une zone dans tous les modèles qui l'ont (ou dans `modele`)."""
+        trouvees = 0
+        for rel in self.modeles(modele):
+            p = self.lire(rel)
+            for z in p["zones"]:
+                if str(z["id"]) == id_:
+                    z.update(champs)
+                    trouvees += 1
+            self.ecrire(rel, p)
+        assert trouvees, f"aucune zone « {id_} »"
 
-    def modifier_sous_zone(self, id_: str, code: str, **champs: Any) -> None:
-        p = self.lire("notice/socle.yaml")
-        (z,) = [z for z in p["zones"] if str(z["id"]) == id_]
-        cibles = [sz for sz in z["sous_zones"] if str(sz["code"]) == code]
-        assert cibles, f"zone {id_} : aucune sous-zone ${code}"
-        for sz in cibles:
-            sz.update(champs)
-        self.ecrire("notice/socle.yaml", p)
+    def modifier_sous_zone(self, id_: str, code: str, modele: str | None = None, **champs: Any) -> None:
+        trouvees = 0
+        for rel in self.modeles(modele):
+            p = self.lire(rel)
+            for z in p["zones"]:
+                if str(z["id"]) == id_:
+                    for sz in z["sous_zones"]:
+                        if str(sz["code"]) == code:
+                            sz.update(champs)
+                            trouvees += 1
+            self.ecrire(rel, p)
+        assert trouvees, f"zone {id_} : aucune sous-zone ${code}"
 
     def ajouter_branche(self, etape: str, noeud: dict, position: int | None = None) -> None:
         """Ajoute une branche à la racine de l'arbre d'une étape de pipeline.yaml."""
@@ -86,7 +95,7 @@ class ReglesFabriquees:
 
 @pytest.fixture
 def regles_fabriquees(tmp_path: Path) -> ReglesFabriquees:
-    shutil.copytree(RACINE / "projets" / "theses-memoires" / "regles", tmp_path / "projets" / "theses-memoires" / "regles", ignore=shutil.ignore_patterns("archives"))
+    shutil.copytree(RACINE / "projets" / "theses-memoires", tmp_path / "projets" / "theses-memoires", ignore=shutil.ignore_patterns("archives"))
     return ReglesFabriquees(tmp_path)
 
 

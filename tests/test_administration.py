@@ -35,7 +35,7 @@ class Horloge:
 
 
 def _app(tmp_path, **reglages):
-    shutil.copytree(RACINE / "projets" / "theses-memoires" / "regles", tmp_path / "projets" / "theses-memoires" / "regles", ignore=shutil.ignore_patterns("archives"),
+    shutil.copytree(RACINE / "projets" / "theses-memoires", tmp_path / "projets" / "theses-memoires", ignore=shutil.ignore_patterns("archives"),
                     dirs_exist_ok=True)
     r = Reglages(_env_file=None).model_copy(update={"racine": tmp_path, **reglages})
     return Application(store=Store(tmp_path / "data" / "t.db"), reglages=r,
