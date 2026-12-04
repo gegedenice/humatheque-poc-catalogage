@@ -72,7 +72,8 @@
   {% endif %}
 
   {# ---------------------------------------------------------- assignation (01/12) #}
-  {% if catalogueurs and d.routage in ("à reprendre", "incident") and not d.cloture %}
+  {# assignable tant qu'il reste quelque chose à faire : reprise, incident, notice à valider (04/12) #}
+  {% if catalogueurs and vue.a_faire %}
   {% set asg = d.assignation %}
   <div class="flex flex-wrap items-center gap-2 rounded-2xl bg-tonal px-3 py-2 text-sm">
     {% if asg %}<span>Assigné à <strong>{{ asg.a }}</strong> <span class="text-xs text-sourdine">par {{ asg.par }}, le {{ asg.le | date("%d/%m %H:%M") }}</span></span>

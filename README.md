@@ -122,8 +122,8 @@ tourne dans l'application (`humatheque serve`) : une seule instance.
 
 La même page gère la **liste des catalogueurs** (nom, adresse électronique),
 enregistrée dans la base (`data/`, jamais dans git). Chacun choisit son nom en
-tête de page ; les documents à reprendre s'assignent depuis un lot ou un
-dossier, se retrouvent dans « Mes documents à reprendre » (`/mes-documents`),
+tête de page ; les documents à reprendre et les notices à valider s'assignent
+depuis un lot ou un dossier, se retrouvent dans « Mes documents à traiter » (`/mes-documents`),
 et « Prévenir par mail » ouvre la messagerie de l'utilisateur avec un message
 prêt à envoyer (l'application n'envoie aucun courriel).
 

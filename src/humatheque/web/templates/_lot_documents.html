@@ -17,9 +17,9 @@
                  ("validees", "› Notice validée", vue.indicateurs.validees)] %}
 {% set couleurs = {"creee": "bg-auto-clair text-auto-fonce", "convertie": "bg-conversion-clair text-conversion-fonce",
                    "existante": "bg-primaire-clair text-primaire-fonce", "hors_outil": "bg-rail text-encre"} %}
-{# Sélection pour assigner : dès que le lot a des documents à reprendre ou en incident,
-   quel que soit le filtre affiché (seules ces lignes ont une case). #}
-{% set avec_selection = catalogueurs and (pc.get("a_reprendre", 0) + pc.get("incident", 0)) > 0 %}
+{# Sélection pour assigner : dès que le lot a des documents à traiter (à reprendre, en
+   incident, notice à valider), quel que soit le filtre affiché ; seules ces lignes ont une case. #}
+{% set avec_selection = catalogueurs and (pc.get("a_reprendre", 0) + pc.get("incident", 0) + vue.indicateurs.a_valider) > 0 %}
 {% set avec_assignation = catalogueurs %}
 {% set nb_colonnes = 4 + (1 if avec_assignation else 0) + (1 if avec_selection else 0) %}
 {% macro filtre_colonne(nom, valeur, options, libelle) -%}
@@ -74,7 +74,7 @@
     <tbody>
     {% for l in vue.file %}
       <tr>
-        {% if avec_selection %}<td>{% if l.categorie in ("a_reprendre", "incident") %}<input type="checkbox" class="accent-primaire" form="form-assigner" name="dossiers" value="{{ l.dossier_id }}" aria-label="Sélectionner {{ l.titre or l.document_id }}">{% endif %}</td>{% endif %}
+        {% if avec_selection %}<td>{% if l.a_faire %}<input type="checkbox" class="accent-primaire" form="form-assigner" name="dossiers" value="{{ l.dossier_id }}" aria-label="Sélectionner {{ l.titre or l.document_id }}">{% endif %}</td>{% endif %}
         <td><a class="block font-semibold text-encre hover:text-primaire hover:underline break-words" href="/dossiers/{{ l.dossier_id }}">{{ (l.titre or l.document_id) | truncate(90) }}</a>
           {% if l.auteur %}<span class="block text-xs text-sourdine">{{ l.auteur | truncate(60) }}</span>{% endif %}
           {% if l.titre %}<span class="font-mono text-xs text-sourdine break-all">{{ l.document_id }}</span>{% endif %}</td>
@@ -87,7 +87,7 @@
           {% if l.categorie in ("a_reprendre", "incident") %}<a class="btn-discret btn-sm mt-1" href="/dossiers/{{ l.dossier_id }}">Reprendre</a>
           {% else %}<a class="btn-tonal btn-sm mt-1" href="/dossiers/{{ l.dossier_id }}">Voir</a>{% endif %}</span></td>
         <td>{{ l.etape_libelle or "" }}</td>
-        {% if avec_assignation %}<td class="text-sm">{% if l.assigne and l.categorie in ("a_reprendre", "incident") %}{{ l.assigne }}{% endif %}</td>{% endif %}
+        {% if avec_assignation %}<td class="text-sm">{% if l.assigne and l.a_faire %}{{ l.assigne }}{% endif %}</td>{% endif %}
         <td class="text-sourdine">{% if l.motif %}<span class="line-clamp-3 break-words" title="{{ l.motif }}">{{ l.motif }}</span>{% endif %}</td>
       </tr>
     {% else %}

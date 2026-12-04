@@ -74,6 +74,17 @@ def categorie(etat: str, d: Dossier) -> str:
     return "creee" if d.notice else "existante"
 
 
+def a_faire(c: str, statut_notice: str | None) -> str | None:
+    """Ce qu'il reste à faire sur un document (assignable à un catalogueur, décisions du
+    01/12 et du 04/12) : « a_reprendre », « incident », « a_valider » (notice créée ou
+    convertie non validée) ; None si le document est réglé."""
+    if c in ("a_reprendre", "incident"):
+        return c
+    if c in ("creee", "convertie") and statut_notice != "validée":
+        return "a_valider"
+    return None
+
+
 def _sans_accents(texte: str) -> str:
     import unicodedata
 
@@ -478,7 +489,7 @@ class Application(Administration, AdministrationRegles, Studio, Prompts, Catalog
                 routage=d.routage or issues.TERMINE, traite=d.cloture is not None,
                 repris=any(e.type == "resolution" for e in d.journal), nb_exceptions=len(ouvertes),
                 categorie=c, auteur=_auteur(d), assigne=d.assignation.a if d.assignation else None,
-                validee=validee))
+                validee=validee, a_faire=a_faire(c, statuts.get(d.id))))
         file.sort(key=lambda l: ordre[l.categorie])
         return VueLot(lot=lot, indicateurs=self._indicateurs(dossiers, statuts), en_cours=lot.termine_le is None,
                       filtre=filtre, file=file, journal=self._journal_lot(lot, dossiers),
@@ -496,15 +507,18 @@ class Application(Administration, AdministrationRegles, Studio, Prompts, Catalog
         resultats = []
         for lot in self.store.lots(10000, archives=None if archives else False):
             dossiers = self.store.dossiers_du_lot(lot.id)
-            libelle = None
+            libelle, statuts = None, None
             for ligne, d in dossiers:
                 if not correspond(q, d):
                     continue
+                statuts = statuts if statuts is not None else self.store.statuts_notices(lot.id)
+                c = categorie(ligne.etat, d)
                 libelle = libelle or libelle_lot(lot, [x.document.id for _, x in dossiers])
                 resultats.append(ResultatRecherche(
                     dossier_id=d.id, document_id=d.document.id, titre=(d.metadonnees or {}).get("title"),
-                    auteur=_auteur(d), lot_id=lot.id, lot_libelle=libelle, categorie=categorie(ligne.etat, d),
-                    assigne=d.assignation.a if d.assignation else None, archive=lot.archive_le is not None))
+                    auteur=_auteur(d), lot_id=lot.id, lot_libelle=libelle, categorie=c,
+                    assigne=d.assignation.a if d.assignation else None, archive=lot.archive_le is not None,
+                    a_faire=a_faire(c, statuts.get(d.id))))
                 if len(resultats) >= limite:
                     return resultats
         return resultats
@@ -654,7 +668,8 @@ class Application(Administration, AdministrationRegles, Studio, Prompts, Catalog
                           etapes=etapes, images=images, champs=champs,
                           exceptions_ouvertes=sum(1 for e in d.exceptions if not e.resolue), telechargements=tel,
                           parcours=parcours(d), alertes=(alertes := regrouper(d.alertes, self.regles.alertes)),
-                          bilan=self._bilan(d, ligne.etat, len(alertes)))
+                          bilan=self._bilan(d, ligne.etat, len(alertes)),
+                          a_faire=a_faire(categorie(ligne.etat, d), c.statut if (c := nv.courante(self.store.versions(d.id))) else None))
 
     def _bilan(self, d: Dossier, etat: str, nb_alertes: int) -> Bilan:
         """Carte « Bilan » : le cas du dossier, l'étape concernée et le motif du pipeline."""

@@ -801,11 +801,15 @@ défaut sur la version générée.
     liste (mémorisé dans le navigateur) ; tous les champs « Catalogueur »
     deviennent un menu déroulant pré-rempli (saisie libre tant que la liste
     est vide) ;
-  - un document à reprendre ou en incident s'**assigne** à un catalogueur :
-    cases à cocher et « Assigner » dans la liste d'un lot, ou depuis la carte
-    Bilan du dossier ; l'assignation est journalisée dans le dossier ; filtre
-    « Assignés à » sur la page du lot et page **« Mes documents à
-    reprendre »** (`/mes-documents`, tous lots non archivés) ;
+  - un document à reprendre, en incident ou dont la **notice est à valider**
+    (décision du 04/12 : notice créée ou convertie non validée) s'**assigne**
+    à un catalogueur : cases à cocher et « Assigner » dans la liste d'un lot,
+    ou depuis la carte Bilan du dossier ; l'assignation est journalisée dans
+    le dossier ; filtre « Assigné à » sur la page du lot et page **« Mes
+    documents à traiter »** (`/mes-documents`, tous lots non archivés : à
+    reprendre, incidents, notices à valider). Un document réglé (notice
+    validée, déjà existante, traité hors outil) n'est plus assignable et sort
+    de la page de lui-même ;
   - **« Prévenir par mail »** : lien `mailto:` qui ouvre la messagerie de
     l'utilisateur avec l'objet et le corps remplis (documents et liens) ;
     l'application n'envoie aucun courriel (pas de serveur de mail).

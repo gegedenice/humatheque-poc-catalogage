@@ -131,6 +131,7 @@ class LigneException(BaseModel):
     auteur: str | None = None
     assigne: str | None = Field(None, description="catalogueur à qui le document est assigné")
     validee: bool = Field(False, description="notice créée ou convertie dont la version courante est validée")
+    a_faire: str | None = Field(None, description="a_reprendre | incident | a_valider ; None : réglé (assignable sinon)")
 
 
 class LigneJournal(BaseModel):
@@ -204,6 +205,7 @@ class VueDossier(BaseModel):
     parcours: list[dict] = Field(default_factory=list, description="étapes du pipeline : valeurs, chemin, résultat")
     alertes: list[Any] = Field(default_factory=list, description="groupes d'alertes à afficher (GroupeAlertes)")
     bilan: Bilan | None = None
+    a_faire: str | None = Field(None, description="a_reprendre | incident | a_valider ; None : réglé (assignable sinon)")
 
 
 class VueLots(BaseModel):
@@ -301,3 +303,4 @@ class ResultatRecherche(BaseModel):
     categorie: str
     assigne: str | None = None
     archive: bool = False
+    a_faire: str | None = Field(None, description="a_reprendre | incident | a_valider ; None : réglé")

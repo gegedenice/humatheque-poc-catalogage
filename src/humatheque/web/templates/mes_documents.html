@@ -1,10 +1,11 @@
 {% extends "base.html" %}
 {% from "_composants.html" import vide, badge %}
-{% block titre %}Mes documents à reprendre{% endblock %}
+{% block titre %}Mes documents à traiter{% endblock %}
 {% block fil %}<a class="text-sourdine" href="/">Accueil</a> › documents assignés{% endblock %}
-{% block entete %}<h1>{% if nom %}Documents assignés à {{ nom }}{% else %}Mes documents à reprendre{% endif %}</h1>{% endblock %}
+{% block entete %}<h1>{% if nom %}Documents assignés à {{ nom }}{% else %}Mes documents à traiter{% endif %}</h1>{% endblock %}
 {% block contenu %}
-{# Documents à reprendre assignés à un catalogueur, tous lots non archivés (décision du 01/12). #}
+{# Documents assignés à un catalogueur et encore à traiter (à reprendre, en incident, notice
+   à valider), tous lots non archivés (décisions du 01/12 et du 04/12). #}
 <form method="get" action="/mes-documents" class="flex flex-wrap items-center gap-3 mb-6">
   <label class="text-sm text-sourdine flex items-center gap-2">Catalogueur
     <select class="champ champ-sm w-56 rounded-full" name="catalogueur" onchange="this.form.submit()">
@@ -16,7 +17,7 @@
 {% if not catalogueurs %}
   {{ vide("Aucun catalogueur déclaré : la liste se gère dans l'administration.") }}
 {% elif not nom %}
-  {{ vide("Choisissez un catalogueur pour voir ses documents à reprendre.") }}
+  {{ vide("Choisissez un catalogueur pour voir ses documents à traiter.") }}
 {% elif docs %}
 <section class="carte">
   <div class="defilant"><table class="tableau min-w-[640px]">
@@ -26,16 +27,17 @@
       <tr>
         <td>{% if x.titre %}<span class="block font-semibold">{{ x.titre | truncate(70) }}</span>{% endif %}<span class="font-mono text-xs text-sourdine break-all">{{ x.document_id }}</span></td>
         <td><a class="text-sm" href="/lots/{{ x.lot_id }}">{{ x.lot_libelle }}</a></td>
-        <td>{{ badge("incident" if x.categorie == "incident" else "à reprendre") }}</td>
+        <td>{% if x.a_faire == "a_valider" %}<span class="puce bg-decision-clair text-decision-fonce">Notice à valider</span>
+          {% else %}{{ badge("incident" if x.categorie == "incident" else "à reprendre") }}{% endif %}</td>
         <td class="text-sourdine text-sm">{{ x.motif or "" }}</td>
         <td class="text-xs text-sourdine whitespace-nowrap">par {{ x.assigne_par }}<br>{{ x.assigne_le | date("%d/%m %H:%M") }}</td>
-        <td class="text-right"><a class="btn-discret btn-sm" href="/dossiers/{{ x.dossier_id }}">Reprendre</a></td>
+        <td class="text-right"><a class="btn-discret btn-sm" href="/dossiers/{{ x.dossier_id }}">{{ "Valider" if x.a_faire == "a_valider" else "Reprendre" }}</a></td>
       </tr>
     {% endfor %}
     </tbody>
   </table></div>
 </section>
 {% else %}
-  <div class="avis bg-auto-clair text-auto-fonce font-medium">Rien à reprendre pour {{ nom }}.</div>
+  <div class="avis bg-auto-clair text-auto-fonce font-medium">Rien à traiter pour {{ nom }}.</div>
 {% endif %}
 {% endblock %}
