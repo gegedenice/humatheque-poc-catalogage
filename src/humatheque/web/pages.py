@@ -211,12 +211,13 @@ def lots(request: Request, etat: str = "", declencheur: str = "", type_document:
 # ---------------------------------------------------------------- lot (mode 2)
 @routeur.get("/lots/{lot_id}")
 def lot(request: Request, lot_id: str, filtre: str = "tous", q: str = "", assigne: str = "", etape: str = "",
-        prevenir: str = "", ids: str = ""):
+        prevenir: str = "", ids: str = "", validees: int | None = None, laissees: str = ""):
     a = _app(request)
     # Après une assignation : lien « Prévenir par mail » (mailto, messagerie de l'utilisateur)
     lien = a.lien_prevenir(prevenir, [i for i in ids.split(",") if i], str(request.base_url)) if prevenir else None
     return _rendre(request, "lot.html", vue=a.vue_lot(lot_id, filtre, q, assigne, etape),
-                   prevenir=prevenir, lien_prevenir=lien, nb_prevenir=len([i for i in ids.split(",") if i]))
+                   prevenir=prevenir, lien_prevenir=lien, nb_prevenir=len([i for i in ids.split(",") if i]),
+                   validation=None if validees is None else {"validees": validees, "laissees": laissees})
 
 
 @routeur.get("/lots/{lot_id}/fragment")
@@ -243,6 +244,18 @@ def lot_documents(request: Request, lot_id: str, filtre: str = "tous", q: str = 
 def lots_archiver_termines(request: Request):
     _app(request).archiver_lots_termines()
     return _rediriger("/lots")
+
+
+@routeur.post("/lots/{lot_id}/valider-notices")
+def lot_valider_notices(request: Request, lot_id: str, auteur: Annotated[str, Form()] = ""):
+    """Validation groupée des notices sans point à valider ; retour sur les notices restant à valider."""
+    from urllib.parse import urlencode
+
+    auteur = _auteur(auteur)
+    b = _app(request).valider_notices_lot(lot_id, auteur)
+    laissees = ", ".join(f"{n} {m}" for m, n in sorted(b.laissees.items(), key=lambda x: -x[1]))
+    return _rediriger(f"/lots/{lot_id}?" + urlencode({"filtre": "a_valider", "validees": b.validees,
+                                                       "laissees": laissees}), auteur)
 
 
 @routeur.post("/lots/{lot_id}/archive")

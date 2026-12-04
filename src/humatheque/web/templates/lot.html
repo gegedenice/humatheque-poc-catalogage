@@ -16,11 +16,25 @@
   </details>
   {% if vue.lot.archive_le %}<span class="puce bg-rail text-encre">Archivé le {{ vue.lot.archive_le | date("%d/%m/%Y") }}</span>{% endif %}
   <span class="flex-1"></span>
-  {% if not vue.en_cours %}
+  {% set ind_a = vue.indicateurs %}
+  {% if vue.lot.archive_le %}
   <form method="post" action="/lots/{{ vue.lot.id }}/archive" class="self-center">
-    <input type="hidden" name="archive" value="{{ '0' if vue.lot.archive_le else '1' }}">
-    <button class="btn btn-sm" title="{{ 'Remettre le lot dans les listes' if vue.lot.archive_le else 'Masquer le lot des listes ; rien n est effacé, réversible' }}">{{ "Désarchiver" if vue.lot.archive_le else "Archiver" }}</button>
+    <input type="hidden" name="archive" value="0">
+    <button class="btn btn-sm" title="Remettre le lot dans les listes">Désarchiver</button>
   </form>
+  {% elif not vue.en_cours and ind_a.regles == ind_a.documents %}
+  <form method="post" action="/lots/{{ vue.lot.id }}/archive" class="self-center">
+    <input type="hidden" name="archive" value="1">
+    <button class="btn btn-sm" title="Toutes les notices sont réglées. Masquer le lot des listes ; rien n'est effacé, réversible">Archiver</button>
+  </form>
+  {% elif not vue.en_cours %}
+  {# Archivage seulement quand tout est réglé (décision du 04/12) #}
+  <span class="self-center flex items-center gap-2 text-[13px] text-sourdine">
+    <button class="btn btn-sm opacity-50 cursor-not-allowed" disabled title="Archivable quand toutes les notices sont validées et rien n'est à reprendre">Archiver</button>
+    {% if ind_a.a_valider %}<a href="/lots/{{ vue.lot.id }}?filtre=a_valider">{{ ind_a.a_valider }} notice(s) à valider</a>{% endif %}
+    {% if ind_a.a_valider and ind_a.en_attente %}·{% endif %}
+    {% if ind_a.en_attente %}<a href="/lots/{{ vue.lot.id }}?filtre=a_reprendre">{{ ind_a.en_attente }} à reprendre ou en incident</a>{% endif %}
+  </span>
   {% endif %}
   {% if vue.lot.archive_le %}
   <form method="post" action="/lots/{{ vue.lot.id }}/supprimer" class="self-center"
@@ -33,6 +47,12 @@
 {% block contenu %}
 {% with retour_lot = None %}{% include "_retour.html" %}{% endwith %}
 <p class="sr-only">Reporting du lot : documents terminés, à reprendre et en incident.</p>
+{% if validation %}
+<div role="status" class="avis {% if validation.validees %}bg-auto-clair text-auto-fonce{% else %}bg-decision-clair text-decision-fonce{% endif %} mb-6">
+  ✓ {{ validation.validees }} notice(s) validée(s).
+  {% if validation.laissees %}Laissées à valider une par une : {{ validation.laissees }}.{% endif %}
+</div>
+{% endif %}
 {% if lien_prevenir %}
 <div role="status" class="avis bg-auto-clair text-auto-fonce flex flex-wrap items-center gap-3 mb-6">
   <span>✓ {{ nb_prevenir }} document(s) assigné(s) à <strong>{{ prevenir }}</strong>.</span>

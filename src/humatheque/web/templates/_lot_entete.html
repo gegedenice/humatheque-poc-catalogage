@@ -1,4 +1,4 @@
-{% from "_composants.html" import kpi, en_cours %}
+{% from "_composants.html" import kpi, en_cours, selecteur_catalogueur %}
 {# Bandeau et indicateurs du lot ; avec oob=True, remplacés hors bande lors du rafraîchissement. #}
 {% set ind = vue.indicateurs %}
 <div id="bandeau-lot" class="flex flex-wrap items-center gap-3 mb-6" {% if oob %}hx-swap-oob="true"{% endif %}>
@@ -15,6 +15,21 @@
   {% for service, params in (vue.lot.parametres.services or {}).items() %}{% for p, v in params.items() %}
   <span class="puce-contour font-mono text-xs">{{ service }}.{{ p }}={{ v }}</span>{% endfor %}{% endfor %}
   <span class="flex-1"></span>
+  {% if ind.a_valider and not vue.lot.archive_le %}
+  {# Validation groupée (décision du 04/12) : notices sans point à valider #}
+  <details class="relative">
+    <summary class="btn-tonal btn-sm list-none [&::-webkit-details-marker]:hidden">Valider en lot ▾</summary>
+    <form method="post" action="/lots/{{ vue.lot.id }}/valider-notices"
+          class="absolute right-0 z-20 mt-2 w-80 rounded-2xl bg-carte shadow-lg border border-filet p-4 flex flex-col gap-3 text-sm"
+          onsubmit="return confirm('Valider toutes les notices de ce lot sans point à valider ?')">
+      <p>Valide les notices créées ou converties <strong>sans point à valider</strong> : ni point de reprise, ni alerte,
+        ni valeur à vérifier, ni erreur. Les autres restent à valider une par une.</p>
+      <label class="flex items-center gap-2"><span class="text-xs font-semibold uppercase tracking-wide text-sourdine">Validé par</span>
+        {{ selecteur_catalogueur(auteur, catalogueurs, "champ champ-sm flex-1") }}</label>
+      <button class="btn-principal btn-sm self-start">Valider</button>
+    </form>
+  </details>
+  {% endif %}
   <a class="btn btn-sm" href="/lots/{{ vue.lot.id }}/rapport.csv" hx-boost="false">
     <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14"/></svg>Rapport CSV</a>
   <details class="relative">
@@ -45,6 +60,7 @@
       {% if pc.get(c, 0) or c != "hors_outil" %}<li class="flex items-baseline gap-2"><span class="font-mono font-semibold w-8 text-right">{{ pc.get(c, 0) }}</span>{{ filtrer(code, libelle) }}</li>{% endif %}
       {% endfor %}
     </ul>
+    {% if ind.validees or ind.a_valider %}<span class="text-xs text-sourdine">notices : {{ filtrer("validees", ind.validees ~ " validée(s)") }} · {{ filtrer("a_valider", ind.a_valider ~ " à valider") }}</span>{% endif %}
     {% if ind.repris %}<span class="text-xs text-sourdine">dont {{ ind.repris }} repris par un catalogueur</span>{% endif %}
   </div>
   <div class="kpi">

@@ -53,10 +53,23 @@ class Indicateurs(BaseModel):
     par_routage: dict[str, int] = Field(default_factory=dict)
     # Détail des issues (12/2026) : voir application.CATEGORIES
     par_categorie: dict[str, int] = Field(default_factory=dict)
+    # Validation (décision du 04/12) : notices créées ou converties validées ou non
+    validees: int = 0
+    a_valider: int = 0
 
     @property
     def termines(self) -> int:
         return sum(self.par_categorie.get(c, 0) for c in ("creee", "convertie", "existante", "hors_outil"))
+
+    @property
+    def regles(self) -> int:
+        """Documents réglés : notice validée, notice déjà existante ou traité hors outil."""
+        return self.validees + self.par_categorie.get("existante", 0) + self.par_categorie.get("hors_outil", 0)
+
+    @property
+    def taux_regles(self) -> int:
+        """Pourcentage de documents réglés (100 si le lot est vide)."""
+        return 100 if not self.documents else (100 * self.regles) // self.documents
 
 
 class ResumeLot(BaseModel):
@@ -64,6 +77,17 @@ class ResumeLot(BaseModel):
     indicateurs: Indicateurs
     en_cours: bool
     libelle: str = Field("", description="nom saisi, sinon chemin S3 commun ou fichiers chargés")
+
+    @property
+    def archivable(self) -> bool:
+        """Lot terminé dont tous les documents sont réglés (décision du 04/12)."""
+        return not self.en_cours and not self.indicateurs.en_cours and self.indicateurs.regles == self.indicateurs.documents
+
+
+class ValidationGroupee(BaseModel):
+    """Bilan de la validation groupée des notices d'un lot."""
+    validees: int = 0
+    laissees: dict[str, int] = Field(default_factory=dict, description="motif → nombre de notices non validées")
 
 
 class Reglable(BaseModel):
@@ -106,6 +130,7 @@ class LigneException(BaseModel):
     categorie: str = ""
     auteur: str | None = None
     assigne: str | None = Field(None, description="catalogueur à qui le document est assigné")
+    validee: bool = Field(False, description="notice créée ou convertie dont la version courante est validée")
 
 
 class LigneJournal(BaseModel):
@@ -190,7 +215,7 @@ class VueLots(BaseModel):
     type_document: str = ""
     declencheurs: list[str] = Field(default_factory=list, description="déclencheurs présents (choix du filtre)")
     total: int = Field(0, description="nombre de lots avant filtrage")
-    archivables: int = Field(0, description="lots terminés sans rien à reprendre (archivage groupé)")
+    archivables: int = Field(0, description="lots terminés dont tous les documents sont réglés (archivage groupé)")
 
 
 class VueApercu(BaseModel):

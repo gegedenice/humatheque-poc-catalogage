@@ -66,16 +66,16 @@
 
     {% if vue.archivables %}
     <form method="post" action="/lots/archiver-termines" class="flex flex-wrap items-center gap-3 text-[13px] text-sourdine"
-          onsubmit="return confirm('Archiver les {{ vue.archivables }} lot(s) terminé(s) sans rien à reprendre ? Ils restent consultables dans « Archivés ».')">
-      <span>{{ vue.archivables }} lot(s) terminé(s) sans rien à reprendre</span>
+          onsubmit="return confirm('Archiver les {{ vue.archivables }} lot(s) entièrement validé(s) ? Ils restent consultables dans « Archivés ».')">
+      <span>{{ vue.archivables }} lot(s) entièrement validé(s) (notices validées, rien à reprendre)</span>
       <button class="btn btn-sm">Les archiver</button>
     </form>
     {% elif vue.etat == "archives" and vue.lots %}
     <p class="text-[13px] text-sourdine">Lots archivés : hors des listes et des chiffres de l'accueil ; ouvrir un lot pour le désarchiver ou le supprimer définitivement.</p>
     {% endif %}
     {% if vue.lots %}
-    <div class="defilant"><table class="tableau min-w-[760px]">
-      <thead><tr><th>Lot</th><th>Documents</th><th>VLM</th><th>Déclencheur</th><th class="w-[30%]">Issues</th><th>À reprendre</th><th><span class="sr-only">Action</span></th></tr></thead>
+    <div class="defilant"><table class="tableau min-w-[840px]">
+      <thead><tr><th>Lot</th><th>Documents</th><th>VLM</th><th>Déclencheur</th><th class="w-[30%]">Issues</th><th>À reprendre</th><th title="Documents réglés : notice validée, déjà existante ou traité hors outil">Validés</th><th><span class="sr-only">Action</span></th></tr></thead>
       <tbody>
       {% for r in vue.lots %}{% set ind = r.indicateurs %}
         <tr>
@@ -95,6 +95,13 @@
             {% if ind.en_attente %}<span class="puce bg-decision-clair text-decision-fonce">{{ ind.en_attente }}</span>
             {% elif not r.en_cours %}<span class="text-xs text-auto font-medium">✓ rien</span>{% endif %}
             {% if ind.repris %}<span class="block text-xs text-sourdine mt-1">{{ ind.repris }} repris</span>{% endif %}
+          </td>
+          <td class="whitespace-nowrap">
+            {% if not r.en_cours %}{% set t = ind.taux_regles %}
+            <span class="block text-xs font-medium {% if t == 100 %}text-auto{% else %}text-encre{% endif %}">{% if t == 100 %}✓ {% endif %}{{ ind.regles }} / {{ ind.documents }}</span>
+            <span class="block mt-1 h-1.5 w-20 rounded-full bg-rail overflow-hidden" role="img" aria-label="{{ t }} % réglés">
+              <span class="block h-full {% if t == 100 %}bg-auto{% else %}bg-primaire{% endif %}" style="width: {{ t }}%"></span></span>
+            {% endif %}
           </td>
           <td class="text-right"><a class="btn-discret btn-sm" href="/lots/{{ r.lot.id }}">Ouvrir</a></td>
         </tr>

@@ -10,7 +10,9 @@
                  ("creees", "› Notice créée", pc.get("creee", 0)),
                  ("converties", "› Notice convertie", pc.get("convertie", 0)),
                  ("existantes", "› Notice déjà existante", pc.get("existante", 0)),
-                 ("hors_outil", "› Traité hors outil", pc.get("hors_outil", 0))] %}
+                 ("hors_outil", "› Traité hors outil", pc.get("hors_outil", 0)),
+                 ("a_valider", "› Notice à valider", vue.indicateurs.a_valider),
+                 ("validees", "› Notice validée", vue.indicateurs.validees)] %}
 {% set couleurs = {"creee": "bg-auto-clair text-auto-fonce", "convertie": "bg-conversion-clair text-conversion-fonce",
                    "existante": "bg-primaire-clair text-primaire-fonce", "hors_outil": "bg-rail text-encre"} %}
 {% set assignables = vue.file | selectattr("categorie", "in", ["a_reprendre", "incident"]) | list %}
@@ -76,6 +78,7 @@
           {% if l.categorie in couleurs %}<span class="puce {{ couleurs[l.categorie] }}">{{ {"creee": "Notice créée", "convertie": "Notice convertie", "existante": "Notice existante", "hors_outil": "Hors outil"}[l.categorie] }}</span>
           {% else %}{{ badge(l.routage) }}{% endif %}
           {% if l.nb_exceptions %}<span class="text-xs text-decision">{{ l.nb_exceptions }} point(s) à valider</span>{% endif %}
+          {% if l.validee %}<span class="text-xs font-medium text-auto">✓ validée</span>{% endif %}
           {% if l.repris and l.categorie in couleurs %}<span class="text-xs text-sourdine">repris par un catalogueur</span>{% endif %}</span></td>
         <td class="whitespace-nowrap">{{ l.etape_libelle or "" }}</td>
         {% if avec_assignation %}<td class="text-sm">{% if l.assigne and l.categorie in ("a_reprendre", "incident") %}{{ l.assigne }}{% endif %}</td>{% endif %}
@@ -89,6 +92,7 @@
       <tr><td colspan="{{ nb_colonnes }}">
         {% if vue.en_cours and not vue.total_filtre %}<div class="vide">{{ en_cours("Traitement en cours : les documents apparaîtront ici.") }}</div>
         {% elif vue.q %}{{ vide("Aucun document ne correspond à « " ~ vue.q ~ " ».") }}
+        {% elif vue.filtre == "a_valider" and not vue.etape and not vue.assigne %}<div class="avis bg-auto-clair text-auto-fonce font-medium">Toutes les notices de ce lot sont validées.</div>
         {% elif vue.filtre == "a_reprendre" and not vue.etape and not vue.assigne %}<div class="avis bg-auto-clair text-auto-fonce font-medium">Rien à reprendre dans ce lot.</div>
         {% else %}{{ vide("Aucun document pour ces filtres.") }}{% endif %}</td></tr>
     {% endfor %}

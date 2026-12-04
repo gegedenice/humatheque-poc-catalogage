@@ -295,6 +295,15 @@ class Store:
                              (dossier_id,)).fetchall()
         return [VersionNotice(**dict(r)) for r in rows]
 
+    def statuts_notices(self, lot_id: str) -> dict[str, str]:
+        """Statut de la version courante de la notice de chaque dossier du lot (une requête)."""
+        with self._connexion() as c:
+            rows = c.execute(
+                "SELECT v.dossier_id, v.statut FROM notice_versions v JOIN dossiers d ON d.id = v.dossier_id "
+                "WHERE d.lot_id = ? AND v.statut NOT IN ('proposée', 'reportée', 'ignorée') "
+                "ORDER BY v.dossier_id, v.numero", (lot_id,)).fetchall()
+        return {r["dossier_id"]: r["statut"] for r in rows}  # la dernière l'emporte
+
     def ajouter_version(self, v: VersionNotice) -> None:
         with self._verrou, self._connexion() as c:
             c.execute("INSERT INTO notice_versions VALUES (?, ?, ?, ?, ?, ?, ?, ?)",

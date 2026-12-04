@@ -21,7 +21,7 @@ from typing import Any
 
 from humatheque.application.vues import (
     Accueil, Bilan, ChampVue, DossierBucket, EntreeLot, EtapeVue, EtatSpec, Historique, ImageVue, Indicateurs,
-    LigneException, LigneJournal, Reglable, ResultatRecherche, ResumeLot, VueApercu, VueBucket, VueDossier, VueLot, VueLots, VueNotice, resume_version,
+    LigneException, LigneJournal, Reglable, ResultatRecherche, ResumeLot, ValidationGroupee, VueApercu, VueBucket, VueDossier, VueLot, VueLots, VueNotice, resume_version,
 )
 from humatheque import issues
 from humatheque.application.catalogueurs import Catalogueurs
@@ -54,7 +54,9 @@ CATEGORIES = {"a_reprendre": "À reprendre", "incident": "Incident", "creee": "N
 TERMINES = ("creee", "convertie", "existante", "hors_outil")
 FILTRES = {"tous": None, "a_reprendre": ("a_reprendre",), "incidents": ("incident",), "termines": TERMINES,
            "creees": ("creee",), "converties": ("convertie",), "existantes": ("existante",),
-           "hors_outil": ("hors_outil",)}
+           "hors_outil": ("hors_outil",), "a_valider": ("creee", "convertie"), "validees": ("creee", "convertie")}
+# Filtres sur la validation de la notice (décision du 04/12) : False = à valider, True = validée
+FILTRES_VALIDATION = {"a_valider": False, "validees": True}
 
 
 def categorie(etat: str, d: Dossier) -> str:
@@ -378,7 +380,8 @@ class Application(Administration, AdministrationRegles, Studio, Prompts, Catalog
         self.executeur.submit(self._traiter, d.id, depuis)
 
     # ============================================================ lots
-    def _indicateurs(self, dossiers: list[tuple[Any, Dossier]]) -> Indicateurs:
+    def _indicateurs(self, dossiers: list[tuple[Any, Dossier]], statuts: dict[str, str]) -> Indicateurs:
+        """`statuts` : statut de la notice courante par dossier (store.statuts_notices)."""
         ind = Indicateurs(documents=len(dossiers))
         for ligne, d in dossiers:
             repris = any(e.type == "resolution" for e in d.journal)
@@ -389,6 +392,11 @@ class Application(Administration, AdministrationRegles, Studio, Prompts, Catalog
             ind.par_routage[routage] = ind.par_routage.get(routage, 0) + 1
             c = categorie(ligne.etat, d)
             ind.par_categorie[c] = ind.par_categorie.get(c, 0) + 1
+            if c in ("creee", "convertie"):
+                if statuts.get(d.id) == "validée":
+                    ind.validees += 1
+                else:
+                    ind.a_valider += 1
             if repris:
                 ind.repris += 1
             if routage == issues.TERMINE and not repris:
@@ -399,7 +407,7 @@ class Application(Administration, AdministrationRegles, Studio, Prompts, Catalog
 
     def _resume(self, lot: Lot) -> ResumeLot:
         dossiers = self.store.dossiers_du_lot(lot.id)
-        return ResumeLot(lot=lot, indicateurs=self._indicateurs(dossiers), en_cours=lot.termine_le is None,
+        return ResumeLot(lot=lot, indicateurs=self._indicateurs(dossiers, self.store.statuts_notices(lot.id)), en_cours=lot.termine_le is None,
                          libelle=libelle_lot(lot, [d.document.id for _, d in dossiers]))
 
     def synthese_accueil(self) -> dict[str, int]:
@@ -425,8 +433,7 @@ class Application(Administration, AdministrationRegles, Studio, Prompts, Catalog
                                            key=lambda r: -r.indicateurs.en_attente),
                        etat=etat, declencheur=declencheur, type_document=type_document,
                        declencheurs=sorted({l.declencheur for l in tous}), total=len(tous),
-                       archivables=0 if etat == "archives" else
-                       sum(1 for r in resumes if not r.en_cours and not r.indicateurs.en_attente))
+                       archivables=0 if etat == "archives" else sum(1 for r in resumes if r.archivable))
 
     def vue_lot(self, lot_id: str, filtre: str = "tous", q: str = "", assigne: str = "", etape: str = "") -> VueLot:
         """Un lot : indicateurs, et la liste de ses documents filtrée par catégorie
@@ -437,6 +444,7 @@ class Application(Administration, AdministrationRegles, Studio, Prompts, Catalog
         if filtre not in FILTRES:
             filtre = "tous"
         dossiers = self.store.dossiers_du_lot(lot_id)
+        statuts = self.store.statuts_notices(lot_id)
         ordre = {c: i for i, c in enumerate(CATEGORIES)}
         file, total, etapes_possibles = [], 0, {}
         for ligne, d in dossiers:
@@ -448,6 +456,9 @@ class Application(Administration, AdministrationRegles, Studio, Prompts, Catalog
             if etape_d:
                 etapes_possibles[etape_d] = LIBELLES_ETAPES.get(etape_d, etape_d)
             if FILTRES[filtre] and c not in FILTRES[filtre]:
+                continue
+            validee = c in ("creee", "convertie") and statuts.get(d.id) == "validée"
+            if filtre in FILTRES_VALIDATION and validee != FILTRES_VALIDATION[filtre]:
                 continue
             a_qui = d.assignation.a if d.assignation else None
             if assigne and (a_qui is not None if assigne == "-" else a_qui != assigne):
@@ -466,9 +477,10 @@ class Application(Administration, AdministrationRegles, Studio, Prompts, Catalog
                 etape=etape_d, etape_libelle=LIBELLES_ETAPES.get(etape_d or "", etape_d), motif=motif,
                 routage=d.routage or issues.TERMINE, traite=d.cloture is not None,
                 repris=any(e.type == "resolution" for e in d.journal), nb_exceptions=len(ouvertes),
-                categorie=c, auteur=_auteur(d), assigne=d.assignation.a if d.assignation else None))
+                categorie=c, auteur=_auteur(d), assigne=d.assignation.a if d.assignation else None,
+                validee=validee))
         file.sort(key=lambda l: ordre[l.categorie])
-        return VueLot(lot=lot, indicateurs=self._indicateurs(dossiers), en_cours=lot.termine_le is None,
+        return VueLot(lot=lot, indicateurs=self._indicateurs(dossiers, statuts), en_cours=lot.termine_le is None,
                       filtre=filtre, file=file, journal=self._journal_lot(lot, dossiers),
                       etapes=self._avancement(dossiers), q=q.strip(), total_filtre=total, assigne=assigne,
                       etape=etape, etapes_possibles=dict(sorted(etapes_possibles.items(),
@@ -514,21 +526,28 @@ class Application(Administration, AdministrationRegles, Studio, Prompts, Catalog
 
     def archiver_lot(self, lot_id: str, archive: bool = True) -> Lot:
         """Archiver (masquer des listes, réversible) ou désarchiver un lot (décision du 30/11).
-        Un lot en cours ne s'archive pas."""
+        Seul un lot terminé dont tous les documents sont réglés s'archive (décision du 04/12) :
+        notice validée, notice déjà existante ou traité hors outil."""
         lot = self.store.lot(lot_id)
         if lot is None:
             raise Introuvable(f"lot {lot_id}")
         if archive and lot.termine_le is None:
             raise ActionImpossible("un lot en cours ne s'archive pas")
+        if archive:
+            ind = self._resume(lot).indicateurs
+            if ind.regles != ind.documents:
+                reste = [f"{ind.a_valider} notice(s) à valider" if ind.a_valider else "",
+                         f"{ind.en_attente} document(s) à reprendre ou en incident" if ind.en_attente else ""]
+                raise ActionImpossible("lot non archivable : " + ", ".join(x for x in reste if x))
         self.store.archiver_lot(lot_id, archive)
         return self.store.lot(lot_id)
 
     def archiver_lots_termines(self) -> int:
-        """Archive les lots terminés sans document à reprendre ni incident."""
+        """Archive les lots terminés dont tous les documents sont réglés."""
         n = 0
         for lot in self.store.lots(10000):
             r = self._resume(lot)
-            if not r.en_cours and not r.indicateurs.en_attente:
+            if r.archivable:
                 self.store.archiver_lot(lot.id, True)
                 n += 1
         return n
@@ -873,6 +892,44 @@ class Application(Administration, AdministrationRegles, Studio, Prompts, Catalog
         except nv.ConflitVersion as e:
             raise ActionImpossible(str(e)) from e
         return self._version_ajoutee(d, v, "validation")
+
+    def valider_notices_lot(self, lot_id: str, auteur: str) -> ValidationGroupee:
+        """Validation groupée (décision du 04/12) : valide, au nom de `auteur`, les notices
+        créées ou converties du lot qui n'ont aucun point à valider. Laisse (avec le motif) :
+        point de reprise ouvert, alerte, valeur à vérifier, régénération en attente, erreur
+        dans la notice. Le statut « à valider » d'une règle (socle, variante) ne compte pas :
+        il porte sur la règle, pas sur le document."""
+        if not auteur.strip():
+            raise ActionImpossible("choisir le catalogueur qui valide")
+        if self.store.lot(lot_id) is None:
+            raise Introuvable(f"lot {lot_id}")
+        bilan = ValidationGroupee()
+
+        def laisser(motif: str) -> None:
+            bilan.laissees[motif] = bilan.laissees.get(motif, 0) + 1
+
+        statuts = self.store.statuts_notices(lot_id)
+        for ligne, d in self.store.dossiers_du_lot(lot_id):
+            if categorie(ligne.etat, d) not in ("creee", "convertie") or statuts.get(d.id) == "validée":
+                continue
+            versions = self.store.versions(d.id)
+            if any(not e.resolue for e in d.exceptions):
+                laisser("point de reprise ouvert")
+            elif d.alertes:
+                laisser("alerte")
+            elif d.notice and d.notice.verifications:
+                laisser("valeur à vérifier")
+            elif nv.proposition(versions) is not None:
+                laisser("régénération en attente")
+            elif nv.courante(versions) is None:
+                laisser("pas de notice")
+            else:
+                try:
+                    self.valider_notice(d.id, auteur)
+                    bilan.validees += 1
+                except ActionImpossible:
+                    laisser("erreur dans la notice")
+        return bilan
 
     def reporter_proposition(self, dossier_id: str, numero: int, auteur: str) -> VueNotice:
         d = self._dossier(dossier_id)
