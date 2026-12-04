@@ -1,27 +1,9 @@
 {% from "_composants.html" import badge, vide, en_cours, repartition %}
-{# Retour du 04/12 : répartition en haut ; la liste des documents prend toute la largeur
-   (10 lignes par défaut, curseur) ; avancement et journal dessous, côte à côte. #}
+{# Retour du 04/12 : la répartition est dans la rangée d'indicateurs (_lot_entete) ; la
+   liste des documents prend toute la largeur (documents 1 à 10 par défaut, double
+   curseur) ; avancement et journal dessous, côte à côte. #}
 <div id="lot-dyn" class="flex flex-col gap-6"
      {% if vue.en_cours %}hx-get="/lots/{{ vue.lot.id }}/fragment?filtre={{ vue.filtre }}&q={{ vue.q | urlencode }}" hx-trigger="every 3s" hx-swap="outerHTML"{% endif %}>
-    {% set pc = vue.indicateurs.par_categorie %}
-    {% if pc %}
-    {# Répartition par catégorie (30/11), mêmes couleurs que la liste #}
-    {% set cats = [("creee", "Notice créée", "auto"), ("convertie", "Notice convertie", "conversion"),
-                   ("existante", "Notice déjà existante", "primaire"), ("hors_outil", "Traité hors outil", "sourdine"),
-                   ("a_reprendre", "À reprendre", "decision"), ("incident", "Incident", "sortie")] %}
-    {% set total = pc.values() | sum %}
-    <section class="carte flex flex-col gap-3" aria-label="Répartition des documents">
-      <h2 class="mb-0 text-base">Répartition</h2>
-      <div class="flex h-2.5 rounded-full overflow-hidden bg-filet">
-        {% for c, libelle, couleur in cats if pc.get(c) %}<span class="block h-full bg-{{ couleur }}" style="width: {{ 100 * pc[c] / total }}%" title="{{ libelle }} : {{ pc[c] }}"></span>{% endfor %}
-      </div>
-      <ul class="flex flex-wrap gap-x-6 gap-y-1.5 text-sm">
-        {% for c, libelle, couleur in cats if pc.get(c) %}
-        <li class="flex items-center gap-2"><span class="w-2.5 h-2.5 rounded-full bg-{{ couleur }}"></span>{{ libelle }}<span class="font-mono font-semibold">{{ pc[c] }}</span></li>
-        {% endfor %}
-      </ul>
-    </section>
-    {% endif %}
   <div class="min-w-0 flex flex-col gap-6">
   <section class="carte min-w-0 flex flex-col gap-4">
     <div class="flex flex-wrap items-center justify-between gap-3">

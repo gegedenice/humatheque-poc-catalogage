@@ -48,6 +48,17 @@
   /* tableaux */
   .tableau { @apply w-full border-collapse text-[13px]; }
   /* relative : un intitulé sr-only (position absolue) reste dans le conteneur au lieu d'étirer la page */
+  /* Double curseur (retour du 04/12) : deux input range superposés, seules les poignées
+     captent le pointeur ; la piste et la plage choisie sont dessinées dessous. */
+  .double-curseur { @apply relative h-6; }
+  .double-curseur-piste { @apply absolute inset-x-0 top-1/2 -translate-y-1/2 h-1.5 rounded-full bg-rail; }
+  .double-curseur-plage { @apply absolute inset-y-0 rounded-full bg-primaire; }
+  .double-curseur input[type="range"] { @apply absolute inset-0 w-full h-6 m-0 bg-transparent appearance-none pointer-events-none; }
+  .double-curseur input[type="range"]::-webkit-slider-runnable-track { @apply bg-transparent; }
+  .double-curseur input[type="range"]::-webkit-slider-thumb { @apply appearance-none pointer-events-auto w-5 h-5 rounded-full bg-primaire border-2 border-white shadow cursor-pointer; }
+  .double-curseur input[type="range"]::-moz-range-thumb { @apply pointer-events-auto w-4 h-4 rounded-full bg-primaire border-2 border-white shadow cursor-pointer; }
+  .double-curseur input[type="range"]::-moz-range-track { @apply bg-transparent; }
+  .double-curseur input[type="range"]:focus-visible::-webkit-slider-thumb { @apply ring-2 ring-primaire ring-offset-2; }
   .defilant { @apply relative overflow-x-auto -mx-1 px-1; }
   .tableau th { @apply text-xs text-sourdine font-semibold text-left border-b border-filet px-3 py-2.5 align-top; }
   .tableau td { @apply border-b border-filet/70 px-3 py-3 text-left align-top; }

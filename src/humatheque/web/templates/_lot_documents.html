@@ -69,13 +69,22 @@
   {% endif %}
   {% set nb_lignes = vue.file | length %}
   {% if nb_lignes > 10 %}
-  {# Retour du 04/12 : 10 lignes par défaut, réglables au curseur (mémorisé dans le navigateur) #}
-  <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm" data-limite-lignes="#table-documents">
-    <label for="lignes-lot" class="text-sourdine">Lignes affichées</label>
-    <input id="lignes-lot" type="range" class="accent-primaire w-40 sm:w-56" min="10" max="{{ ((nb_lignes + 9) // 10) * 10 }}" step="10" value="10"
-           aria-describedby="lignes-lot-valeur">
-    <output id="lignes-lot-valeur" class="font-mono text-xs text-sourdine">10 sur {{ nb_lignes }}</output>
-    <button type="button" class="btn-discret btn-sm" data-toutes-lignes>Tout afficher</button>
+  {# Retour du 04/12 : plage de documents affichés (1 à 10 par défaut), double curseur
+     premier / dernier document, précédents / suivants ; la taille de la plage est
+     mémorisée dans le navigateur. #}
+  <div class="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm" data-plage-lignes="#table-documents">
+    <span class="text-sourdine">Documents affichés</span>
+    <div class="double-curseur w-56 sm:w-80">
+      <div class="double-curseur-piste" aria-hidden="true"><span class="double-curseur-plage"></span></div>
+      <input type="range" min="1" max="{{ nb_lignes }}" value="1" step="1" data-borne="debut" aria-label="Premier document affiché">
+      <input type="range" min="1" max="{{ nb_lignes }}" value="{{ [10, nb_lignes] | min }}" step="1" data-borne="fin" aria-label="Dernier document affiché">
+    </div>
+    <output class="font-mono text-xs text-sourdine whitespace-nowrap" aria-live="polite">1 à 10 sur {{ nb_lignes }}</output>
+    <span class="flex items-center gap-1">
+      <button type="button" class="btn-discret btn-sm" data-plage="precedents" aria-label="Documents précédents">‹ Précédents</button>
+      <button type="button" class="btn-discret btn-sm" data-plage="suivants" aria-label="Documents suivants">Suivants ›</button>
+      <button type="button" class="btn-discret btn-sm" data-plage="tout">Tout afficher</button>
+    </span>
   </div>
   {% endif %}
   <div class="defilant"><table id="table-documents" class="tableau table-fixed min-w-[900px]">

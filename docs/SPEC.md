@@ -847,12 +847,17 @@ défaut sur la version générée.
     non assignés, chaque catalogueur) ; une **recherche** (titre, chemin,
     auteur, PPN) se combine aux filtres ; l'adresse de la page suit filtres et
     recherche ; les indicateurs du haut gardent les totaux. Lisibilité
-    (retour du 04/12) : la répartition est en haut de page, la liste prend
-    toute la largeur (avancement et journal passent dessous), sans défilement
-    horizontal ; 10 lignes affichées par défaut, réglables par un curseur (pas
-    de 10, « Tout afficher », réglage mémorisé dans le navigateur ; « Tout
+    (retour du 04/12) : indicateurs du lot (documents, terminés, à reprendre,
+    incidents, répartition) sur une rangée, même disposition et même taille
+    que la synthèse de la page Lots ; la liste prend toute la largeur
+    (avancement et journal passent dessous), sans défilement horizontal ;
+    documents 1 à 10 affichés par défaut, plage réglable par un double curseur
+    (premier et dernier document), « Précédents », « Suivants », « Tout
+    afficher » (taille de la plage mémorisée dans le navigateur ; « Tout
     cocher » ne coche que les lignes affichées) ; pages en pleine largeur et
-    sans débordement horizontal du téléphone au grand écran ; le
+    sans débordement horizontal du téléphone au grand écran ; l'adresse des
+    feuilles de style et scripts suit leur contenu (pas d'ancien fichier en
+    cache après une mise à jour) ; le
     titre du document ouvre le dossier, « Reprendre » ou « Voir » est sous la
     puce de la colonne Issue, le motif est tronqué à trois lignes (texte
     complet au survol) ; la colonne de sélection pour assigner reste affichée
