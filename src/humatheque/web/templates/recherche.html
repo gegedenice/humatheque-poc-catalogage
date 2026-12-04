@@ -29,7 +29,8 @@
           <span class="font-mono text-xs text-sourdine break-all">{{ r.document_id }}</span></td>
         <td><a class="text-sm" href="/lots/{{ r.lot_id }}">{{ r.lot_libelle }}</a>{% if r.archive %} <span class="puce bg-rail text-encre text-xs">archivé</span>{% endif %}</td>
         <td><span class="flex flex-col items-start gap-1"><span class="puce {{ c[1] }}">{{ c[0] }}</span>
-          {% if r.assigne and r.categorie in ("a_reprendre", "incident") %}<span class="puce bg-primaire-clair text-primaire-fonce text-xs">assigné à {{ r.assigne }}</span>{% endif %}</span></td>
+          {% if r.a_faire == "a_valider" %}<span class="text-xs text-decision-fonce">notice à valider</span>{% endif %}
+          {% if r.assigne and r.a_faire %}<span class="puce bg-primaire-clair text-primaire-fonce text-xs">assigné à {{ r.assigne }}</span>{% endif %}</span></td>
         <td class="text-right"><a class="btn-tonal btn-sm" href="/dossiers/{{ r.dossier_id }}">{{ "Reprendre" if r.categorie in ("a_reprendre", "incident") else "Voir" }}</a></td>
       </tr>
     {% endfor %}

@@ -21,7 +21,7 @@ from typing import Any
 
 from humatheque.application.vues import (
     Accueil, Bilan, ChampVue, DossierBucket, EntreeLot, EtapeVue, EtatSpec, Historique, ImageVue, Indicateurs,
-    LigneException, LigneJournal, Reglable, ResultatRecherche, ResumeLot, ValidationGroupee, VueApercu, VueBucket, VueDossier, VueLot, VueLots, VueNotice, resume_version,
+    LigneException, LigneJournal, Reglable, ResultatRecherche, ResumeLot, RetraitLot, ValidationGroupee, VerificationBucket, VueApercu, VueBucket, VueDossier, VueLot, VueLots, VueNotice, resume_version,
 )
 from humatheque import issues
 from humatheque.application.catalogueurs import Catalogueurs
@@ -72,6 +72,22 @@ def categorie(etat: str, d: Dossier) -> str:
     if d.notice_convertie:
         return "convertie"
     return "creee" if d.notice else "existante"
+
+
+def a_faire(c: str, statut_notice: str | None) -> str | None:
+    """Ce qu'il reste à faire sur un document (assignable à un catalogueur, décisions du
+    01/12 et du 04/12) : « a_reprendre », « incident », « a_valider » (notice créée ou
+    convertie non validée) ; None si le document est réglé."""
+    if c in ("a_reprendre", "incident"):
+        return c
+    if c in ("creee", "convertie") and statut_notice != "validée":
+        return "a_valider"
+    return None
+
+
+def _motif_absence(images: list[str]) -> str:
+    noms = ", ".join(u.rsplit("/", 1)[-1] for u in images[:3]) + (" …" if len(images) > 3 else "")
+    return f"image absente du bucket : {noms}"
 
 
 def _sans_accents(texte: str) -> str:
@@ -472,13 +488,15 @@ class Application(Administration, AdministrationRegles, Studio, Prompts, Catalog
             motif = d.motif_arret or ("; ".join(e.objet + " : " + e.motif for e in ouvertes[:2]) if ouvertes else None)
             if c in ("creee", "convertie") and not motif:
                 motif = d.decision.motif if d.decision else None
+            if d.images_absentes:
+                motif = _motif_absence(d.images_absentes)
             file.append(LigneException(
                 dossier_id=d.id, document_id=d.document.id, titre=(d.metadonnees or {}).get("title"),
                 etape=etape_d, etape_libelle=LIBELLES_ETAPES.get(etape_d or "", etape_d), motif=motif,
                 routage=d.routage or issues.TERMINE, traite=d.cloture is not None,
                 repris=any(e.type == "resolution" for e in d.journal), nb_exceptions=len(ouvertes),
                 categorie=c, auteur=_auteur(d), assigne=d.assignation.a if d.assignation else None,
-                validee=validee))
+                validee=validee, a_faire=a_faire(c, statuts.get(d.id)), image_absente=bool(d.images_absentes)))
         file.sort(key=lambda l: ordre[l.categorie])
         return VueLot(lot=lot, indicateurs=self._indicateurs(dossiers, statuts), en_cours=lot.termine_le is None,
                       filtre=filtre, file=file, journal=self._journal_lot(lot, dossiers),
@@ -496,15 +514,18 @@ class Application(Administration, AdministrationRegles, Studio, Prompts, Catalog
         resultats = []
         for lot in self.store.lots(10000, archives=None if archives else False):
             dossiers = self.store.dossiers_du_lot(lot.id)
-            libelle = None
+            libelle, statuts = None, None
             for ligne, d in dossiers:
                 if not correspond(q, d):
                     continue
+                statuts = statuts if statuts is not None else self.store.statuts_notices(lot.id)
+                c = categorie(ligne.etat, d)
                 libelle = libelle or libelle_lot(lot, [x.document.id for _, x in dossiers])
                 resultats.append(ResultatRecherche(
                     dossier_id=d.id, document_id=d.document.id, titre=(d.metadonnees or {}).get("title"),
-                    auteur=_auteur(d), lot_id=lot.id, lot_libelle=libelle, categorie=categorie(ligne.etat, d),
-                    assigne=d.assignation.a if d.assignation else None, archive=lot.archive_le is not None))
+                    auteur=_auteur(d), lot_id=lot.id, lot_libelle=libelle, categorie=c,
+                    assigne=d.assignation.a if d.assignation else None, archive=lot.archive_le is not None,
+                    a_faire=a_faire(c, statuts.get(d.id))))
                 if len(resultats) >= limite:
                     return resultats
         return resultats
@@ -560,17 +581,81 @@ class Application(Administration, AdministrationRegles, Studio, Prompts, Catalog
             raise Introuvable(f"lot {lot_id}")
         if lot.archive_le is None:
             raise ActionImpossible("archiver le lot avant de le supprimer")
-        uploads = (self.reglages.dossier_uploads).resolve()
         dossiers = self.store.dossiers_du_lot(lot_id)
         for _, d in dossiers:
-            for image in d.document.images:
-                chemin = Path(image).resolve() if not str(image).startswith(("http", "s3:")) else None
-                if chemin and uploads in chemin.parents and chemin.is_file():
-                    chemin.unlink()
-                    if chemin.parent != uploads and not any(chemin.parent.iterdir()):
-                        chemin.parent.rmdir()
+            self._effacer_televersements(d)
         self.store.supprimer_lot(lot_id)
         return len(dossiers)
+
+    def _effacer_televersements(self, d: Dossier) -> None:
+        """Images téléversées du dossier (les images du bucket ne sont jamais touchées)."""
+        uploads = (self.reglages.dossier_uploads).resolve()
+        for image in d.document.images:
+            chemin = Path(image).resolve() if not str(image).startswith(("http", "s3:")) else None
+            if chemin and uploads in chemin.parents and chemin.is_file():
+                chemin.unlink()
+                if chemin.parent != uploads and not any(chemin.parent.iterdir()):
+                    chemin.parent.rmdir()
+
+    def verifier_bucket_lot(self, lot_id: str) -> VerificationBucket:
+        """Retour du 04/12 : les images de chaque document sont-elles encore dans le bucket
+        (déplacées ou supprimées depuis le traitement) ? Le résultat est noté sur chaque
+        dossier (`images_absentes`, journal) ; une image revenue efface le signalement.
+        Lancée par le catalogueur seulement (bouton du lot), jamais d'office."""
+        if self.store.lot(lot_id) is None:
+            raise Introuvable(f"lot {lot_id}")
+        if self.depot is None:
+            raise ActionImpossible("aucun bucket configuré : rien à vérifier")
+        bilan = VerificationBucket()
+        for ligne, d in self.store.dossiers_du_lot(lot_id):
+            images = [u for u in d.document.images if str(u).startswith("s3://")]
+            if not images:
+                bilan.hors_bucket += 1
+                continue
+            try:
+                absentes = [u for u in images if not ingestion.existe_uri(self.depot, u)]
+            except ingestion.DepotIndisponible as e:
+                raise ActionImpossible(f"bucket injoignable, vérification interrompue : {e}") from e
+            bilan.verifies += 1
+            if absentes:
+                bilan.absents.append(d.document.id)
+            if absentes != d.images_absentes:
+                d.images_absentes = absentes
+                d.noter("dossier", "verification_bucket",
+                        _motif_absence(absentes) if absentes else "images de nouveau présentes dans le bucket")
+                self.store.enregistrer_dossier(d, ligne.lot_id, ligne.rang, ligne.etat)
+        return bilan
+
+    def retirer_du_lot(self, lot_id: str, dossier_ids: list[str], auteur: str) -> RetraitLot:
+        """Retour du 04/12 : retire du lot les documents cochés qui sont en incident (les
+        autres sont laissés). Dossiers et versions de notice supprimés, images téléversées
+        effacées, trace dans le journal du lot. Leur chemin dans le bucket redevient
+        « nouveau » : un balayage les reprend s'ils y sont encore (ou ailleurs, déplacés)."""
+        lot = self.store.lot(lot_id)
+        if lot is None:
+            raise Introuvable(f"lot {lot_id}")
+        if not auteur:
+            raise ActionImpossible("indiquez votre nom pour retirer des documents")
+        coches = set(dossier_ids)
+        bilan, retires = RetraitLot(), []
+        for ligne, d in self.store.dossiers_du_lot(lot_id):
+            if ligne.id not in coches:
+                continue
+            if categorie(ligne.etat, d) != "incident":
+                bilan.laisses += 1
+                continue
+            retires.append(d)
+        if not retires:
+            raise ActionImpossible("aucun des documents cochés n'est en incident : seuls les incidents se retirent")
+        for d in retires:
+            self._effacer_televersements(d)
+        self.store.retirer_dossiers(lot_id, [d.id for d in retires], {
+            "le": datetime.now(UTC).isoformat(), "auteur": auteur,
+            "documents": [d.document.id for d in retires],
+            "absents": sum(1 for d in retires if d.images_absentes)})
+        bilan.retires = [d.document.id for d in retires]
+        self._clore_si_termine(lot_id)
+        return bilan
 
     def renommer_lot(self, lot_id: str, nom: str) -> Lot:
         """Nom du lot saisi par un catalogueur ; vide : retour au libellé calculé."""
@@ -600,6 +685,10 @@ class Application(Administration, AdministrationRegles, Studio, Prompts, Catalog
                 if d.motif_arret:
                     texte += f" ({d.motif_arret[:90]})"
                 fins.append(LigneJournal(horodatage=ligne.maj_le, texte=texte))
+        for r in lot.parametres.get("retraits", []):
+            docs = r["documents"]
+            fins.append(LigneJournal(horodatage=r["le"], texte=f"{len(docs)} document(s) en incident retiré(s) du lot "
+                                     f"par {r['auteur']} : {', '.join(docs[:5])}{' …' if len(docs) > 5 else ''}"))
         j += sorted(fins, key=lambda l: l.horodatage or lot.cree_le)
         if lot.termine_le:
             auto = sum(1 for _, d in dossiers if (d.routage or issues.TERMINE) == issues.TERMINE)
@@ -654,7 +743,8 @@ class Application(Administration, AdministrationRegles, Studio, Prompts, Catalog
                           etapes=etapes, images=images, champs=champs,
                           exceptions_ouvertes=sum(1 for e in d.exceptions if not e.resolue), telechargements=tel,
                           parcours=parcours(d), alertes=(alertes := regrouper(d.alertes, self.regles.alertes)),
-                          bilan=self._bilan(d, ligne.etat, len(alertes)))
+                          bilan=self._bilan(d, ligne.etat, len(alertes)),
+                          a_faire=a_faire(categorie(ligne.etat, d), c.statut if (c := nv.courante(self.store.versions(d.id))) else None))
 
     def _bilan(self, d: Dossier, etat: str, nb_alertes: int) -> Bilan:
         """Carte « Bilan » : le cas du dossier, l'étape concernée et le motif du pipeline."""
@@ -750,6 +840,9 @@ class Application(Administration, AdministrationRegles, Studio, Prompts, Catalog
         d = self._dossier(dossier_id)
         if depuis is not None and depuis not in ETAPES:
             raise ActionImpossible(f"étape inconnue : {depuis}")
+        if d.images_absentes:
+            raise ActionImpossible(_motif_absence(d.images_absentes) + " ; relance inutile. Si l'image a été remise "
+                                   "en place, relancez « Vérifier dans le bucket » depuis le lot, sinon retirez le document du lot")
         d.noter(depuis or "dossier", "relance", "relance manuelle")
         self._relancer(d, depuis)
         return self.vue_dossier(dossier_id)

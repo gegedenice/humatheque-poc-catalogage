@@ -100,6 +100,9 @@ class Depot(Protocol):
     def verifier(self) -> bool:
         """Le bucket est-il accessible ? (contrôle de santé)"""
 
+    def existe(self, cle: str) -> bool:
+        """L'objet est-il (encore) dans le bucket ? DepotIndisponible si le bucket ne répond pas."""
+
 
 def uri(bucket: str, cle: str) -> str:
     return f"s3://{bucket}/{cle}"
@@ -162,6 +165,19 @@ class DepotS3:
         except (S3Error, OSError, ValueError) as e:
             raise DepotIndisponible(f"bucket {self.bucket} : {e}") from e
 
+    def existe(self, cle: str) -> bool:
+        from minio.error import S3Error
+
+        try:
+            self._client.stat_object(self.bucket, cle)
+            return True
+        except S3Error as e:
+            if e.code in ("NoSuchKey", "NoSuchObject", "NotFound"):
+                return False
+            raise DepotIndisponible(f"{cle} : {e}") from e
+        except (OSError, ValueError) as e:
+            raise DepotIndisponible(f"{cle} : {e}") from e
+
     def lire(self, cle: str) -> bytes:
         from minio.error import S3Error
 
@@ -211,6 +227,18 @@ def bucket_de_uri(u: str) -> str:
     if not u.startswith("s3://"):
         raise DepotIndisponible(f"URI S3 attendue : {u}")
     return u[5:].split("/", 1)[0]
+
+
+def existe_uri(depot: Depot, u: str) -> bool:
+    """L'image `s3://bucket/cle` est-elle encore dans son bucket (même serveur et mêmes
+    accès que le bucket d'origine) ? Retour du 04/12 : images déplacées ou supprimées."""
+    bucket = bucket_de_uri(u)
+    if bucket != depot.bucket:
+        autre = getattr(depot, "autre", None)
+        if autre is None:
+            raise DepotIndisponible(f"bucket {bucket} non lisible")
+        depot = autre(bucket, "")
+    return depot.existe(cle_depuis_uri(u, bucket))
 
 
 class LecteurBuckets:

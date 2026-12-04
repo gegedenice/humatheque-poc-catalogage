@@ -15,6 +15,12 @@
   {% for service, params in (vue.lot.parametres.services or {}).items() %}{% for p, v in params.items() %}
   <span class="puce-contour font-mono text-xs">{{ service }}.{{ p }}={{ v }}</span>{% endfor %}{% endfor %}
   <span class="flex-1"></span>
+  {% if vue.lot.parametres.source == "minio" and not vue.en_cours and not vue.lot.archive_le %}
+  {# Retour du 04/12 : images déplacées ou supprimées du bucket depuis le traitement #}
+  <form method="post" action="/lots/{{ vue.lot.id }}/verifier-bucket" hx-boost="false">
+    <button class="btn-tonal btn-sm" title="Contrôle que chaque image du lot est encore dans le bucket">Vérifier dans le bucket</button>
+  </form>
+  {% endif %}
   {% if ind.a_valider and not vue.lot.archive_le %}
   {# Validation groupée (décision du 04/12) : notices sans point à valider #}
   <details class="relative">
@@ -73,6 +79,6 @@
     <div class="flex items-center justify-between gap-2"><span class="kpi-libelle">{{ filtrer("incidents", "Incidents") }}</span>
       <span aria-hidden="true" class="w-10 h-10 rounded-xl bg-sortie-clair flex items-center justify-center"><span class="w-3 h-3 rounded-full bg-sortie"></span></span></div>
     <span class="kpi-valeur">{{ pc.get("incident", 0) }}</span>
-    <span class="text-[13px] text-sourdine">panne d'un service : relancer</span>
+    <span class="text-[13px] text-sourdine">panne d'un service : relancer ; image absente du bucket : retirer du lot</span>
   </div>
 </div>

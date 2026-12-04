@@ -764,6 +764,21 @@ défaut sur la version générée.
   n'est possible que pour un lot archivé (confirmation) : dossiers, versions
   de notice et images téléversées sont effacés ; les dossiers S3 du lot
   redeviennent « nouveaux » au balayage suivant.
+- **Images absentes du bucket** (retour du 04/12) : une image déplacée ou
+  supprimée du bucket après le traitement met le document en incident sans
+  issue (relance toujours en échec, lot jamais archivable). Dans un lot issu
+  du bucket, **« Vérifier dans le bucket »** (bouton seulement, jamais
+  d'office ; `POST /api/v1/lots/{id}/verification-bucket`) contrôle chaque
+  image et le note sur le dossier (`images_absentes`, journal) : puce et motif
+  « image absente du bucket » dans la colonne Issue, relance refusée avec
+  ce motif. Une image revenue efface le signalement à la vérification
+  suivante. **« Retirer du lot (incidents) »** (documents cochés, au nom du
+  catalogueur, confirmation ; `POST /api/v1/lots/{id}/retrait`) : seuls les
+  documents en incident sont retirés, les autres cochés sont laissés ; leurs
+  dossiers et versions de notice sont supprimés, le retrait est inscrit dans
+  le journal du lot. Leur chemin redevient « nouveau » : un balayage reprend
+  une image remise en place ou déplacée (nouveau chemin), sans toucher aux
+  documents déjà traités.
 - **Projets** (décision du 04/12) : l'instance regroupe des projets de
   catalogage, accessibles à tous. Chacun a ses règles (`projets/<id>/regles/`),
   ses prompts (`projets/<id>/prompts/`), versionnés, et ses données
@@ -801,11 +816,15 @@ défaut sur la version générée.
     liste (mémorisé dans le navigateur) ; tous les champs « Catalogueur »
     deviennent un menu déroulant pré-rempli (saisie libre tant que la liste
     est vide) ;
-  - un document à reprendre ou en incident s'**assigne** à un catalogueur :
-    cases à cocher et « Assigner » dans la liste d'un lot, ou depuis la carte
-    Bilan du dossier ; l'assignation est journalisée dans le dossier ; filtre
-    « Assignés à » sur la page du lot et page **« Mes documents à
-    reprendre »** (`/mes-documents`, tous lots non archivés) ;
+  - un document à reprendre, en incident ou dont la **notice est à valider**
+    (décision du 04/12 : notice créée ou convertie non validée) s'**assigne**
+    à un catalogueur : cases à cocher et « Assigner » dans la liste d'un lot,
+    ou depuis la carte Bilan du dossier ; l'assignation est journalisée dans
+    le dossier ; filtre « Assigné à » sur la page du lot et page **« Mes
+    documents à traiter »** (`/mes-documents`, tous lots non archivés : à
+    reprendre, incidents, notices à valider). Un document réglé (notice
+    validée, déjà existante, traité hors outil) n'est plus assignable et sort
+    de la page de lui-même ;
   - **« Prévenir par mail »** : lien `mailto:` qui ouvre la messagerie de
     l'utilisateur avec l'objet et le corps remplis (documents et liens) ;
     l'application n'envoie aucun courriel (pas de serveur de mail).
@@ -827,7 +846,14 @@ défaut sur la version générée.
     avec les nombres), Étape (étapes présentes dans le lot) et Assigné à (tous,
     non assignés, chaque catalogueur) ; une **recherche** (titre, chemin,
     auteur, PPN) se combine aux filtres ; l'adresse de la page suit filtres et
-    recherche ; les indicateurs du haut gardent les totaux ;
+    recherche ; les indicateurs du haut gardent les totaux. Lisibilité
+    (retour du 04/12) : la liste prend toute la largeur (répartition,
+    avancement et journal passent dessous), sans défilement horizontal ; le
+    titre du document ouvre le dossier, « Reprendre » ou « Voir » est sous la
+    puce de la colonne Issue, le motif est tronqué à trois lignes (texte
+    complet au survol) ; la colonne de sélection pour assigner reste affichée
+    quel que soit le filtre dès que le lot a des documents à reprendre ou en
+    incident (seules ces lignes ont une case) ;
   - **recherche dans tous les lots** (décision du 04/12) : champ dans le
     bandeau supérieur, page `/recherche` (mêmes critères, lots archivés en
     option), avec le lot, l'issue et l'assignation de chaque document ;

@@ -1,4 +1,4 @@
-"""Catalogueurs et assignation des documents à reprendre (décision du 01/12) :
+"""Catalogueurs et assignation des documents à reprendre (décision du 01/12) ou à valider (04/12) :
 liste nom + adresse dans l'administration, sélecteur « Catalogueur », assignation
 depuis le lot ou le dossier, page « Mes documents », lien mailto (aucun envoi)."""
 
@@ -44,6 +44,11 @@ def test_assigner_depuis_le_lot_et_prevenir(client, app):
     ids = [l.dossier_id for l in app.vue_lot(lot_id).file]
     page = html.unescape(client.get(lot).text)
     assert 'id="form-assigner"' in page and page.count('name="dossiers"') == 2
+    # retour du 04/12 : titre cliquable, action dans la colonne Issue, plus de colonne Action
+    assert page.count(f'href="/dossiers/{ids[0]}"') == 2 and 'class="sr-only">Action' not in page
+    # la sélection reste en place quel que soit le filtre (ici aucune ligne affichée)
+    filtre = html.unescape(client.get(f"{lot}/documents", params={"filtre": "creees"}).text)
+    assert 'id="form-assigner"' in filtre and "Tout cocher" in filtre and 'name="dossiers"' not in filtre
     r = client.post(f"{lot}/assigner", data={"dossiers": ids[:1], "a": "Camille Durand", "auteur": "Alex Martin",
                                              "retour": f"/lots/{lot_id}?filtre=a_reprendre"})
     assert r.status_code == 303 and r.headers["location"].startswith(f"/lots/{lot_id}?filtre=a_reprendre&prevenir=")
@@ -77,12 +82,24 @@ def test_assigner_depuis_le_dossier(client, app):
 
 
 @respx.mock
-def test_termine_non_assignable(client, app):
+def test_notice_a_valider_assignable_puis_reglee(client, app):
+    """Décision du 04/12 : une notice créée non validée s'assigne ; validée, le document est
+    réglé : il sort de « Mes documents » et ne s'assigne plus."""
     app.enregistrer_catalogueurs(EQUIPE, "admin")
     simuler()
     dossier = _televerser(client).headers["location"].rsplit("/", 1)[1]
-    assert app.vue_dossier(dossier).dossier.routage == "terminé"
-    assert app.assigner([dossier], "Alex Martin", "Camille Durand") == 0
+    v = app.vue_dossier(dossier)
+    lot = f"/lots/{v.lot_id}"
+    assert v.dossier.routage == "terminé" and v.a_faire == "a_valider"
+    assert 'action="/dossiers/' + dossier + '/assigner"' in html.unescape(client.get(f"/dossiers/{dossier}").text)
+    assert 'name="dossiers"' in html.unescape(client.get(lot).text)  # case dans la liste du lot
+    assert app.assigner([dossier], "Alex Martin", "Camille Durand") == 1
+    page = html.unescape(client.get("/mes-documents", params={"catalogueur": "Alex Martin"}).text)
+    assert "Notice à valider" in page and ">Valider</a>" in page
+    assert [(r.a_faire, r.assigne) for r in app.rechercher("democratie")] == [("a_valider", "Alex Martin")]
+    app.valider_notice(dossier, "Alex Martin")
+    assert app.vue_dossier(dossier).a_faire is None and app.documents_assignes("Alex Martin") == []
+    assert app.assigner([dossier], "Camille Durand", "Alex Martin") == 0
 
 
 def test_catalogueur_courant_en_tete(client, app):

@@ -20,9 +20,9 @@
     <div class="flex flex-wrap items-center gap-2">
       {% if vue.etat == "termine" %}
       <a class="btn-tonal btn-sm" href="/dossiers/{{ d.id }}/apercu" title="Image et notice finale, sans édition">Aperçu</a>
-      <form method="post" action="/dossiers/{{ d.id }}/relancer" onsubmit="return confirm('Relancer tout le pipeline (extraction comprise) ? Les choix de reprise déjà faits sont conservés.')">
+      {% if not d.images_absentes %}<form method="post" action="/dossiers/{{ d.id }}/relancer" onsubmit="return confirm('Relancer tout le pipeline (extraction comprise) ? Les choix de reprise déjà faits sont conservés.')">
         <input type="hidden" name="depuis" value="extraction">
-        <button class="btn btn-sm" title="Relance tout le pipeline : extraction, Alma, provenance, Sudoc, IdRef, Dewey, notice">Relancer</button></form>
+        <button class="btn btn-sm" title="Relance tout le pipeline : extraction, Alma, provenance, Sudoc, IdRef, Dewey, notice">Relancer</button></form>{% endif %}
       {% endif %}
       {% if vue.telechargements %}
       <details class="relative">

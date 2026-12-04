@@ -59,6 +59,23 @@ def valider_notices_lot(request: Request, lot_id: str, r: ValidationLot) -> dict
     return _app(request).valider_notices_lot(lot_id, r.auteur).model_dump()
 
 
+@routeur.post("/lots/{lot_id}/verification-bucket")
+def verifier_bucket_lot(request: Request, lot_id: str) -> dict:
+    """Présence des images du lot dans le bucket (retour du 04/12) ; noté sur chaque dossier."""
+    return _app(request).verifier_bucket_lot(lot_id).model_dump()
+
+
+class RetraitDocuments(BaseModel):
+    dossiers: list[str]
+    auteur: str
+
+
+@routeur.post("/lots/{lot_id}/retrait")
+def retirer_du_lot(request: Request, lot_id: str, r: RetraitDocuments) -> dict:
+    """Retire du lot les dossiers indiqués qui sont en incident (les autres sont laissés)."""
+    return _app(request).retirer_du_lot(lot_id, r.dossiers, r.auteur).model_dump()
+
+
 @routeur.delete("/lots/{lot_id}")
 def supprimer_lot(request: Request, lot_id: str) -> dict:
     """Suppression définitive d'un lot archivé (dossiers, notices, images téléversées)."""

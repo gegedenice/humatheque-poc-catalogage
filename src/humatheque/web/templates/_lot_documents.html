@@ -1,6 +1,8 @@
 {# Liste des documents d'un lot (décisions du 30/11 et du 04/12) : filtres dans les en-têtes
    des colonnes Issue, Étape et Assigné à, recherche au-dessus. Remplacée seule par les
-   filtres et la recherche ; le champ de recherche reste en dehors (form-recherche-lot). #}
+   filtres et la recherche ; le champ de recherche reste en dehors (form-recherche-lot).
+   Retour du 04/12 : colonnes stables quels que soient les filtres (sélection comprise),
+   titre cliquable et action dans la colonne Issue, sans défilement horizontal. #}
 {% from "_composants.html" import badge, vide, en_cours, selecteur_catalogueur %}
 {% set pc = vue.indicateurs.par_categorie %}
 {% set issues = [("tous", "Toutes les issues", vue.indicateurs.documents - vue.indicateurs.en_cours),
@@ -15,12 +17,16 @@
                  ("validees", "› Notice validée", vue.indicateurs.validees)] %}
 {% set couleurs = {"creee": "bg-auto-clair text-auto-fonce", "convertie": "bg-conversion-clair text-conversion-fonce",
                    "existante": "bg-primaire-clair text-primaire-fonce", "hors_outil": "bg-rail text-encre"} %}
-{% set assignables = vue.file | selectattr("categorie", "in", ["a_reprendre", "incident"]) | list %}
+{# Sélection pour assigner : dès que le lot a des documents à traiter (à reprendre, en
+   incident, notice à valider), quel que soit le filtre affiché ; seules ces lignes ont une case.
+   Retour du 04/12 : les documents en incident cochés peuvent aussi être retirés du lot. #}
+{% set avec_retrait = pc.get("incident", 0) > 0 and not vue.lot.archive_le %}
+{% set avec_selection = avec_retrait or (catalogueurs and (pc.get("a_reprendre", 0) + pc.get("incident", 0) + vue.indicateurs.a_valider) > 0) %}
 {% set avec_assignation = catalogueurs %}
-{% set nb_colonnes = 5 + (1 if avec_assignation else 0) + (1 if assignables and catalogueurs else 0) %}
+{% set nb_colonnes = 4 + (1 if avec_assignation else 0) + (1 if avec_selection else 0) %}
 {% macro filtre_colonne(nom, valeur, options, libelle) -%}
   {# Filtre d'en-tête : change la liste (HTMX), avec la recherche et les autres filtres #}
-  <select class="champ champ-sm h-8 text-xs font-semibold w-full min-w-[9rem] {% if valeur and valeur != "tous" %}bg-primaire-clair text-primaire-fonce{% endif %}"
+  <select class="champ champ-sm h-8 text-xs font-semibold w-full {% if valeur and valeur != "tous" %}bg-primaire-clair text-primaire-fonce{% endif %}"
           name="{{ nom }}" form="form-recherche-lot" aria-label="{{ libelle }}"
           hx-get="/lots/{{ vue.lot.id }}/documents" hx-include="#form-recherche-lot" hx-trigger="change"
           hx-target="#liste-documents" hx-swap="outerHTML">
@@ -28,15 +34,16 @@
   </select>
 {%- endmacro %}
 <div id="liste-documents" class="flex flex-col gap-3">
-  {% if assignables and catalogueurs %}
+  {% if avec_selection %}
   {# Assignation (décision du 01/12) : cocher les documents, choisir le catalogueur #}
   <form id="form-assigner" method="post" action="/lots/{{ vue.lot.id }}/assigner" hx-boost="false"
         class="flex flex-wrap items-center gap-2 rounded-2xl bg-tonal px-3 py-2 text-sm">
     <input type="hidden" name="retour" value="/lots/{{ vue.lot.id }}?filtre={{ vue.filtre }}{% if vue.etape %}&etape={{ vue.etape }}{% endif %}{% if vue.q %}&q={{ vue.q | urlencode }}{% endif %}">
-    {# Sens de lecture (retour du 03/12) : « assigné par » → « assigné à » #}
+    {# Sens de lecture (retour du 03/12) : « par » → « assigné à » #}
     <span class="font-medium text-encre">Documents cochés :</span>
-    <label class="flex items-center gap-2"><span class="text-xs font-semibold uppercase tracking-wide text-sourdine">Assigné par</span>
+    <label class="flex items-center gap-2"><span class="text-xs font-semibold uppercase tracking-wide text-sourdine">Par</span>
       {{ selecteur_catalogueur(auteur, catalogueurs, "champ champ-sm w-44") }}</label>
+    {% if catalogueurs %}
     <span aria-hidden="true" class="text-lg text-sourdine">→</span>
     <label class="flex items-center gap-2"><span class="text-xs font-semibold uppercase tracking-wide text-sourdine">Assigné à</span>
       <select class="champ champ-sm w-48 font-medium" name="a">
@@ -44,6 +51,14 @@
         <option value="">personne (retirer l'assignation)</option>
       </select></label>
     <button class="btn-principal btn-sm">Assigner</button>
+    {% endif %}
+    {% if avec_retrait %}
+    {# Retour du 04/12 : documents en incident (image absente du bucket…) retirés du lot #}
+    <span class="flex-1"></span>
+    <button class="btn btn-sm text-sortie border-sortie" formaction="/lots/{{ vue.lot.id }}/retirer"
+            title="Seuls les documents en incident sont retirés ; les autres cochés sont laissés"
+            onclick="return confirm('Retirer du lot les documents cochés en incident ? Leurs dossiers sont supprimés (trace dans le journal du lot). Un balayage du bucket reprendra ceux qui y sont encore.')">Retirer du lot (incidents)</button>
+    {% endif %}
   </form>
   {% endif %}
 
@@ -52,41 +67,40 @@
     <a href="/lots/{{ vue.lot.id }}" hx-get="/lots/{{ vue.lot.id }}/documents" hx-target="#liste-documents" hx-swap="outerHTML"
        onclick="var r = document.getElementById('recherche-lot'); if (r) r.value = '';">retirer les filtres</a></p>
   {% endif %}
-  <div class="defilant"><table class="tableau min-w-[720px]">
+  <div class="defilant"><table class="tableau table-fixed min-w-[900px]">
     <thead><tr>
-      {% if assignables and catalogueurs %}<th class="w-8"><input type="checkbox" class="accent-primaire" aria-label="Tout cocher"
+      {% if avec_selection %}<th class="w-10"><input type="checkbox" class="accent-primaire" aria-label="Tout cocher"
         onclick="document.querySelectorAll('input[form=form-assigner][name=dossiers]').forEach(c => c.checked = this.checked)"></th>{% endif %}
       <th class="align-bottom">Document</th>
-      <th class="align-bottom"><span class="block mb-1">Issue</span>
+      <th class="align-bottom w-48"><span class="block mb-1">Issue</span>
         {% set opts = [] %}{% for v, l, n in issues if v == "tous" or n %}{% set _ = opts.append((v, l ~ " (" ~ n ~ ")")) %}{% endfor %}
         {{ filtre_colonne("filtre", vue.filtre, opts, "Filtrer par issue") }}</th>
-      <th class="align-bottom"><span class="block mb-1">Étape</span>
+      <th class="align-bottom w-36"><span class="block mb-1">Étape</span>
         {% set opts_e = [("", "Toutes les étapes")] %}{% for code, lib in vue.etapes_possibles.items() %}{% set _ = opts_e.append((code, lib)) %}{% endfor %}
         {{ filtre_colonne("etape", vue.etape, opts_e, "Filtrer par étape") }}</th>
-      {% if avec_assignation %}<th class="align-bottom"><span class="block mb-1">Assigné à</span>
+      {% if avec_assignation %}<th class="align-bottom w-36"><span class="block mb-1">Assigné à</span>
         {% set opts_a = [("", "Tous"), ("-", "Non assignés")] %}{% for c in catalogueurs %}{% set _ = opts_a.append((c.nom, c.nom ~ (" (moi)" if c.nom == auteur else ""))) %}{% endfor %}
         {{ filtre_colonne("assigne", vue.assigne, opts_a, "Filtrer par catalogueur assigné") }}</th>{% endif %}
-      <th class="align-bottom">Motif</th><th><span class="sr-only">Action</span></th></tr></thead>
+      <th class="align-bottom w-1/4">Motif</th></tr></thead>
     <tbody>
     {% for l in vue.file %}
       <tr>
-        {% if assignables and catalogueurs %}<td>{% if l.categorie in ("a_reprendre", "incident") %}<input type="checkbox" class="accent-primaire" form="form-assigner" name="dossiers" value="{{ l.dossier_id }}" aria-label="Sélectionner {{ l.titre or l.document_id }}">{% endif %}</td>{% endif %}
-        <td>{% if l.titre %}<span class="block font-semibold">{{ l.titre | truncate(70) }}</span>{% endif %}
+        {% if avec_selection %}<td>{% if l.a_faire %}<input type="checkbox" class="accent-primaire" form="form-assigner" name="dossiers" value="{{ l.dossier_id }}" aria-label="Sélectionner {{ l.titre or l.document_id }}">{% endif %}</td>{% endif %}
+        <td><a class="block font-semibold text-encre hover:text-primaire hover:underline break-words" href="/dossiers/{{ l.dossier_id }}">{{ (l.titre or l.document_id) | truncate(90) }}</a>
           {% if l.auteur %}<span class="block text-xs text-sourdine">{{ l.auteur | truncate(60) }}</span>{% endif %}
-          <span class="font-mono text-xs text-sourdine break-all">{{ l.document_id }}</span></td>
+          {% if l.titre %}<span class="font-mono text-xs text-sourdine break-all">{{ l.document_id }}</span>{% endif %}</td>
         <td><span class="flex flex-col items-start gap-1">
           {% if l.categorie in couleurs %}<span class="puce {{ couleurs[l.categorie] }}">{{ {"creee": "Notice créée", "convertie": "Notice convertie", "existante": "Notice existante", "hors_outil": "Hors outil"}[l.categorie] }}</span>
           {% else %}{{ badge(l.routage) }}{% endif %}
+          {% if l.image_absente %}<span class="puce bg-sortie-clair text-sortie-fonce" title="{{ l.motif }}">image absente du bucket</span>{% endif %}
           {% if l.nb_exceptions %}<span class="text-xs text-decision">{{ l.nb_exceptions }} point(s) à valider</span>{% endif %}
           {% if l.validee %}<span class="text-xs font-medium text-auto">✓ validée</span>{% endif %}
-          {% if l.repris and l.categorie in couleurs %}<span class="text-xs text-sourdine">repris par un catalogueur</span>{% endif %}</span></td>
-        <td class="whitespace-nowrap">{{ l.etape_libelle or "" }}</td>
-        {% if avec_assignation %}<td class="text-sm">{% if l.assigne and l.categorie in ("a_reprendre", "incident") %}{{ l.assigne }}{% endif %}</td>{% endif %}
-        <td class="text-sourdine">{{ l.motif or "" }}</td>
-        <td class="whitespace-nowrap text-right">
-          {% if l.categorie in ("a_reprendre", "incident") %}<a class="btn-discret btn-sm" href="/dossiers/{{ l.dossier_id }}">Reprendre</a>
-          {% else %}<a class="btn-tonal btn-sm" href="/dossiers/{{ l.dossier_id }}">Voir</a>{% endif %}
-        </td>
+          {% if l.repris and l.categorie in couleurs %}<span class="text-xs text-sourdine">repris par un catalogueur</span>{% endif %}
+          {% if l.categorie in ("a_reprendre", "incident") %}<a class="btn-discret btn-sm mt-1" href="/dossiers/{{ l.dossier_id }}">Reprendre</a>
+          {% else %}<a class="btn-tonal btn-sm mt-1" href="/dossiers/{{ l.dossier_id }}">Voir</a>{% endif %}</span></td>
+        <td>{{ l.etape_libelle or "" }}</td>
+        {% if avec_assignation %}<td class="text-sm">{% if l.assigne and l.a_faire %}{{ l.assigne }}{% endif %}</td>{% endif %}
+        <td class="text-sourdine">{% if l.motif %}<span class="line-clamp-3 break-words" title="{{ l.motif }}">{{ l.motif }}</span>{% endif %}</td>
       </tr>
     {% else %}
       <tr><td colspan="{{ nb_colonnes }}">

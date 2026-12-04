@@ -169,6 +169,8 @@ class Dossier(BaseModel):
     motif_arret: str | None = None
     etape_arret: str | None = None
     cloture: Cloture | None = None
+    images_absentes: list[str] = Field(default_factory=list,
+                                       description="images introuvables dans le bucket à la dernière vérification (04/12)")
     assignation: Assignation | None = None
 
     _norm_routage = field_validator("routage", mode="before")(classmethod(lambda cls, v: _issue(v)))

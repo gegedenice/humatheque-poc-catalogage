@@ -90,6 +90,19 @@ class ValidationGroupee(BaseModel):
     laissees: dict[str, int] = Field(default_factory=dict, description="motif → nombre de notices non validées")
 
 
+class VerificationBucket(BaseModel):
+    """Présence des images du lot dans le bucket (retour du 04/12 : images déplacées ou supprimées)."""
+    verifies: int = Field(0, description="documents dont les images sont dans un bucket")
+    absents: list[str] = Field(default_factory=list, description="documents dont une image est introuvable")
+    hors_bucket: int = Field(0, description="documents téléversés ou par URL, non vérifiés")
+
+
+class RetraitLot(BaseModel):
+    """Bilan du retrait de documents en incident d'un lot."""
+    retires: list[str] = Field(default_factory=list, description="identifiants des documents retirés")
+    laisses: int = Field(0, description="documents cochés laissés car ils ne sont pas en incident")
+
+
 class Reglable(BaseModel):
     """Paramètre de service modifiable par lot (config/services.yaml, `reglables`)."""
 
@@ -131,6 +144,8 @@ class LigneException(BaseModel):
     auteur: str | None = None
     assigne: str | None = Field(None, description="catalogueur à qui le document est assigné")
     validee: bool = Field(False, description="notice créée ou convertie dont la version courante est validée")
+    a_faire: str | None = Field(None, description="a_reprendre | incident | a_valider ; None : réglé (assignable sinon)")
+    image_absente: bool = Field(False, description="image introuvable dans le bucket à la dernière vérification")
 
 
 class LigneJournal(BaseModel):
@@ -204,6 +219,7 @@ class VueDossier(BaseModel):
     parcours: list[dict] = Field(default_factory=list, description="étapes du pipeline : valeurs, chemin, résultat")
     alertes: list[Any] = Field(default_factory=list, description="groupes d'alertes à afficher (GroupeAlertes)")
     bilan: Bilan | None = None
+    a_faire: str | None = Field(None, description="a_reprendre | incident | a_valider ; None : réglé (assignable sinon)")
 
 
 class VueLots(BaseModel):
@@ -301,3 +317,4 @@ class ResultatRecherche(BaseModel):
     categorie: str
     assigne: str | None = None
     archive: bool = False
+    a_faire: str | None = Field(None, description="a_reprendre | incident | a_valider ; None : réglé")

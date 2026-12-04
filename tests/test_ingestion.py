@@ -36,6 +36,11 @@ class BucketSimule:
             raise DepotIndisponible("connexion refusée")
         return True
 
+    def existe(self, cle):
+        if self.panne:
+            raise DepotIndisponible("connexion refusée")
+        return cle in self.objets
+
     def lire(self, cle):
         self.lectures.append(cle)
         if cle not in self.objets:
@@ -299,3 +304,73 @@ def test_buckets_en_administration(app):
                                        "prefixe.archives-mm": "", "actif": "images", "auteur": "admin"})
     assert r.status_code == 303 and app.buckets_projet()[0] == {"bucket": "images", "prefixe": "poc/"}
     assert 'name="bucket"' in c.post("/minio/balayer", data={"bucket": "archives-mm"}).text
+
+
+# ---------------------------------------------------------------- images absentes du bucket (retour du 04/12)
+def _incident_image_absente(app):
+    """Lot de deux documents ; MM/MM-01 tombe en incident : son image a disparu du bucket."""
+    simuler()
+    lot = app.lancer_selection(["TH/TH-01", "MM/MM-01"])
+    lignes = {l.document_id: l for l in app.store.lignes_du_lot(lot.id)}
+    del app.depot.objets["poc/MM/MM-01/page_titre.jpg"]
+    app.relancer(lignes["MM/MM-01"].id, depuis="extraction")
+    assert app.vue_dossier(lignes["MM/MM-01"].id).dossier.routage == "incident"
+    return lot, lignes
+
+
+@respx.mock
+def test_verifier_puis_retirer_les_images_absentes(app):  # ING-F-008
+    lot, lignes = _incident_image_absente(app)
+    absent, present = lignes["MM/MM-01"].id, lignes["TH/TH-01"].id
+    v = app.verifier_bucket_lot(lot.id)
+    assert (v.verifies, v.absents, v.hors_bucket) == (2, ["MM/MM-01"], 0)
+    d = app.vue_dossier(absent).dossier
+    assert d.images_absentes == ["s3://images/poc/MM/MM-01/page_titre.jpg"]
+    assert d.journal[-1].type == "verification_bucket"
+    ligne = next(l for l in app.vue_lot(lot.id).file if l.dossier_id == absent)
+    assert ligne.image_absente and ligne.motif == "image absente du bucket : page_titre.jpg"
+    with pytest.raises(ActionImpossible, match="relance inutile"):
+        app.relancer(absent, depuis="extraction")
+    # retrait : seuls les incidents ; le document terminé coché est laissé
+    with pytest.raises(ActionImpossible, match="aucun des documents cochés"):
+        app.retirer_du_lot(lot.id, [present], "Camille")
+    r = app.retirer_du_lot(lot.id, [absent, present], "Camille")
+    assert (r.retires, r.laisses) == (["MM/MM-01"], 1)
+    vue = app.vue_lot(lot.id)
+    assert [l.dossier_id for l in vue.file] == [present] and vue.lot.nb_documents == 1
+    assert any("retiré(s) du lot par Camille : MM/MM-01" in j.texte for j in vue.journal)
+    # le chemin redevient « nouveau » au balayage ; TH/TH-01, déjà traité, n'est pas repris
+    app.depot.objets["poc/MM/MM-01/page_titre.jpg"] = sim.png()
+    nouveaux = {l.document.id for l in app.balayer().dossiers if l.nouveau}
+    assert "MM/MM-01" in nouveaux and "TH/TH-01" not in nouveaux
+
+
+@respx.mock
+def test_image_revenue_efface_le_signalement(app):
+    lot, lignes = _incident_image_absente(app)
+    app.verifier_bucket_lot(lot.id)
+    app.depot.objets["poc/MM/MM-01/page_titre.jpg"] = sim.png()
+    assert app.verifier_bucket_lot(lot.id).absents == []
+    assert app.vue_dossier(lignes["MM/MM-01"].id).dossier.images_absentes == []
+    app.relancer(lignes["MM/MM-01"].id, depuis="extraction")  # relance de nouveau permise
+    app.depot.panne = True
+    with pytest.raises(ActionImpossible, match="bucket injoignable"):
+        app.verifier_bucket_lot(lot.id)
+
+
+@respx.mock
+def test_routes_verification_et_retrait(client, app):
+    lot, lignes = _incident_image_absente(app)
+    page = html.unescape(client.get(f"/lots/{lot.id}").text)
+    assert "Vérifier dans le bucket" in page and "Retirer du lot (incidents)" in page
+    r = client.post(f"/lots/{lot.id}/verifier-bucket")
+    assert r.status_code == 303 and "absents=1" in r.headers["location"]
+    page = html.unescape(client.get(r.headers["location"]).text)
+    assert "1 document(s) dont une image est introuvable" in page and "image absente du bucket" in page
+    assert "Relance inutile" in html.unescape(client.get(f"/dossiers/{lignes['MM/MM-01'].id}").text)
+    r = client.post(f"/lots/{lot.id}/retirer", data={"dossiers": [lignes["MM/MM-01"].id], "auteur": "Camille"})
+    assert r.status_code == 303
+    page = html.unescape(client.get(r.headers["location"]).text)
+    assert "1 document(s) retiré(s) du lot" in page and "Retirer du lot" not in page
+    r = client.post(f"/api/v1/lots/{lot.id}/verification-bucket")
+    assert r.json() == {"verifies": 1, "absents": [], "hors_bucket": 0}
