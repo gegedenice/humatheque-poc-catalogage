@@ -122,50 +122,87 @@
   });
 })();
 
-// Nombre de lignes affichées d'un tableau (retour du 04/12) : curseur par pas de 10,
-// mémorisé dans le navigateur, réappliqué après chaque remplacement de fragment HTMX.
-// Une ligne masquée n'est pas cochée par « Tout cocher ».
+// Plage de lignes affichées d'un tableau (retour du 04/12) : double curseur premier /
+// dernier document, boutons précédents / suivants / tout afficher. La taille de la
+// plage est mémorisée dans le navigateur ; la position est gardée tant qu'on reste sur
+// la page (rafraîchissements et filtres HTMX) et ramenée dans les bornes de la liste.
+// Une ligne masquée est décochée et n'est pas cochée par « Tout cocher ».
 (function () {
   "use strict";
-  var CLE = "humatheque.lignes";
+  var CLE = "humatheque.plage";
+  var debutCourant = 1;
 
-  function lire() {
+  function taille() {
     try { return parseInt(localStorage.getItem(CLE), 10) || 10; } catch (e) { return 10; }
   }
-  function ecrire(n) {
-    try { localStorage.setItem(CLE, String(n)); } catch (e) { /* navigation privée */ }
+  function memoriser(n) {
+    try { localStorage.setItem(CLE, String(n)); } catch (e) { /* stockage indisponible */ }
   }
-  function appliquer(bloc, n) {
-    var table = document.querySelector(bloc.getAttribute("data-limite-lignes"));
-    var curseur = bloc.querySelector('input[type="range"]');
-    var sortie = bloc.querySelector("output");
-    if (!table || !curseur) return;
-    var lignes = table.querySelectorAll("tbody tr[data-ligne]");
-    n = Math.max(10, Math.min(n, parseInt(curseur.max, 10)));
-    curseur.value = n;
-    lignes.forEach(function (tr, i) {
-      tr.hidden = i >= n;
+  function lignes(bloc) {
+    var table = document.querySelector(bloc.getAttribute("data-plage-lignes"));
+    return table ? table.querySelectorAll("tbody tr[data-ligne]") : [];
+  }
+  function appliquer(bloc, debut, fin) {
+    var trs = lignes(bloc);
+    var total = trs.length;
+    if (!total) return;
+    debut = Math.max(1, Math.min(debut, total));
+    fin = Math.max(debut, Math.min(fin, total));
+    var a = bloc.querySelector('[data-borne="debut"]');
+    var b = bloc.querySelector('[data-borne="fin"]');
+    a.max = b.max = total;
+    a.value = debut;
+    b.value = fin;
+    var plage = bloc.querySelector(".double-curseur-plage");
+    if (plage) {
+      var pas = total > 1 ? 100 / (total - 1) : 0;
+      plage.style.left = (debut - 1) * pas + "%";
+      plage.style.width = (fin - debut) * pas + "%";
+    }
+    trs.forEach(function (tr, i) {
+      tr.hidden = i < debut - 1 || i >= fin;
       if (tr.hidden) tr.querySelectorAll('input[type="checkbox"]').forEach(function (c) { c.checked = false; });
     });
-    if (sortie) sortie.textContent = Math.min(n, lignes.length) + " sur " + lignes.length;
+    var sortie = bloc.querySelector("output");
+    if (sortie) sortie.textContent = debut + " à " + fin + " sur " + total;
+    var prec = bloc.querySelector('[data-plage="precedents"]');
+    var suiv = bloc.querySelector('[data-plage="suivants"]');
+    if (prec) prec.disabled = debut <= 1;
+    if (suiv) suiv.disabled = fin >= total;
+    debutCourant = debut;
   }
-  function tout(racine) {
-    (racine || document).querySelectorAll("[data-limite-lignes]").forEach(function (b) { appliquer(b, lire()); });
+  function bornes(bloc) {
+    return [parseInt(bloc.querySelector('[data-borne="debut"]').value, 10),
+            parseInt(bloc.querySelector('[data-borne="fin"]').value, 10)];
+  }
+  function tout() {
+    document.querySelectorAll("[data-plage-lignes]").forEach(function (bloc) {
+      appliquer(bloc, debutCourant, debutCourant + taille() - 1);
+    });
   }
   document.addEventListener("input", function (e) {
-    var bloc = e.target.closest("[data-limite-lignes]");
-    if (!bloc) return;
-    ecrire(parseInt(e.target.value, 10));
-    appliquer(bloc, lire());
+    var bloc = e.target.closest("[data-plage-lignes]");
+    if (!bloc || !e.target.matches("[data-borne]")) return;
+    var v = bornes(bloc);
+    // les deux poignées ne se croisent pas : celle qu'on déplace pousse l'autre
+    if (v[0] > v[1]) {
+      if (e.target.getAttribute("data-borne") === "debut") v[1] = v[0]; else v[0] = v[1];
+    }
+    memoriser(v[1] - v[0] + 1);
+    appliquer(bloc, v[0], v[1]);
   });
   document.addEventListener("click", function (e) {
-    var bouton = e.target.closest("[data-toutes-lignes]");
+    var bouton = e.target.closest("[data-plage]");
     if (!bouton) return;
-    var bloc = bouton.closest("[data-limite-lignes]");
-    var max = parseInt(bloc.querySelector('input[type="range"]').max, 10);
-    ecrire(max);
-    appliquer(bloc, max);
+    var bloc = bouton.closest("[data-plage-lignes]");
+    var v = bornes(bloc), n = v[1] - v[0] + 1, total = lignes(bloc).length;
+    var action = bouton.getAttribute("data-plage");
+    if (action === "tout") { memoriser(total); appliquer(bloc, 1, total); return; }
+    var debut = action === "suivants" ? Math.min(v[0] + n, Math.max(1, total - n + 1)) : Math.max(1, v[0] - n);
+    appliquer(bloc, debut, debut + n - 1);
   });
-  document.addEventListener("DOMContentLoaded", function () { tout(); });
-  document.addEventListener("htmx:afterSettle", function () { tout(); });
+  document.addEventListener("DOMContentLoaded", tout);
+  document.addEventListener("htmx:afterSettle", tout);
+  // navigation hx-boost vers une autre page : on repart du premier document
+  document.addEventListener("htmx:beforeHistorySave", function () { debutCourant = 1; });
 })();

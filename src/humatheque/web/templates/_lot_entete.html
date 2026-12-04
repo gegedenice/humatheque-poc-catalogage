@@ -48,37 +48,53 @@
   </details>
 </div>
 {# Indicateurs (décision du 30/11) : les terminés détaillés par cas, incidents à part ;
-   chaque ligne filtre la liste des documents. #}
+   chaque libellé filtre la liste des documents. #}
 {% set pc = ind.par_categorie %}
 {% macro filtrer(code, texte) -%}
   <a class="text-[13px] text-encre no-underline hover:underline" href="/lots/{{ vue.lot.id }}?filtre={{ code }}"
      hx-get="/lots/{{ vue.lot.id }}/documents?filtre={{ code }}" hx-include="#recherche-lot" hx-target="#liste-documents" hx-swap="outerHTML">{{ texte }}</a>
 {%- endmacro %}
-<div id="kpis-lot" class="grid gap-3 sm:gap-4 grid-cols-2 lg:grid-cols-4 mb-6" {% if oob %}hx-swap-oob="true"{% endif %}>
-  {{ kpi(ind.documents, "Documents", "dans le lot" ~ (" · " ~ ind.en_cours ~ " en cours" if ind.en_cours else ""), "principal") }}
-  <div class="kpi">
-    <div class="flex items-center justify-between gap-2"><span class="kpi-libelle">{{ filtrer("termines", "Terminés") }}</span>
-      <span aria-hidden="true" class="w-10 h-10 rounded-xl bg-auto-clair flex items-center justify-center"><span class="w-3 h-3 rounded-full bg-auto"></span></span></div>
-    <span class="kpi-valeur">{{ ind.termines }}</span>
+{# Retour du 04/12 : même disposition et même taille que la synthèse de la page Lots,
+   répartition sur la même ligne ; une pastille de couleur repère chaque indicateur. #}
+{% macro libelle_kpi(code, texte, couleur) -%}
+  <span class="kpi-libelle flex items-center gap-2"><span aria-hidden="true" class="w-2.5 h-2.5 rounded-full bg-{{ couleur }}"></span>{{ filtrer(code, texte) if code else texte }}</span>
+{%- endmacro %}
+<section id="kpis-lot" aria-label="Synthèse du lot" class="grid gap-4 grid-cols-[repeat(auto-fit,minmax(200px,1fr))] mb-6" {% if oob %}hx-swap-oob="true"{% endif %}>
+  <div class="kpi">{{ libelle_kpi("", "Documents", "primaire") }}
+    <span class="text-4xl font-semibold leading-none">{{ ind.documents }}</span>
+    <span class="text-[13px] text-sourdine">dans le lot{% if ind.en_cours %} · {{ ind.en_cours }} en cours{% endif %}</span></div>
+  <div class="kpi">{{ libelle_kpi("termines", "Terminés", "auto") }}
+    <span class="text-4xl font-semibold leading-none">{{ ind.termines }}</span>
     <ul class="flex flex-col gap-0.5">
       {% for code, c, libelle in [("creees", "creee", "notice créée"), ("converties", "convertie", "notice convertie"),
                                    ("existantes", "existante", "notice déjà existante"), ("hors_outil", "hors_outil", "traité hors outil")] %}
-      {% if pc.get(c, 0) or c != "hors_outil" %}<li class="flex items-baseline gap-2"><span class="font-mono font-semibold w-8 text-right">{{ pc.get(c, 0) }}</span>{{ filtrer(code, libelle) }}</li>{% endif %}
+      {% if pc.get(c, 0) %}<li class="flex items-baseline gap-2"><span class="font-mono font-semibold w-7 text-right">{{ pc.get(c, 0) }}</span>{{ filtrer(code, libelle) }}</li>{% endif %}
       {% endfor %}
     </ul>
     {% if ind.validees or ind.a_valider %}<span class="text-xs text-sourdine">notices : {{ filtrer("validees", ind.validees ~ " validée(s)") }} · {{ filtrer("a_valider", ind.a_valider ~ " à valider") }}</span>{% endif %}
     {% if ind.repris %}<span class="text-xs text-sourdine">dont {{ ind.repris }} repris par un catalogueur</span>{% endif %}
   </div>
-  <div class="kpi">
-    <div class="flex items-center justify-between gap-2"><span class="kpi-libelle">{{ filtrer("a_reprendre", "À reprendre") }}</span>
-      <span aria-hidden="true" class="w-10 h-10 rounded-xl bg-decision-clair flex items-center justify-center"><span class="w-3 h-3 rounded-full bg-decision"></span></span></div>
-    <span class="kpi-valeur">{{ pc.get("a_reprendre", 0) }}</span>
-    <span class="text-[13px] text-sourdine">à trancher par un catalogueur</span>
+  <div class="kpi">{{ libelle_kpi("a_reprendre", "À reprendre", "decision") }}
+    <span class="text-4xl font-semibold leading-none">{{ pc.get("a_reprendre", 0) }}</span>
+    <span class="text-[13px] text-sourdine">à trancher par un catalogueur</span></div>
+  <div class="kpi">{{ libelle_kpi("incidents", "Incidents", "sortie") }}
+    <span class="text-4xl font-semibold leading-none">{{ pc.get("incident", 0) }}</span>
+    <span class="text-[13px] text-sourdine">panne d'un service : relancer ; image absente du bucket : retirer du lot</span></div>
+  {# Répartition par catégorie (30/11), mêmes couleurs que la liste #}
+  {% set cats = [("creee", "Notice créée", "auto"), ("convertie", "Notice convertie", "conversion"),
+                 ("existante", "Notice déjà existante", "primaire"), ("hors_outil", "Traité hors outil", "sourdine"),
+                 ("a_reprendre", "À reprendre", "decision"), ("incident", "Incident", "sortie")] %}
+  {% set total = pc.values() | sum %}
+  <div class="kpi"><span class="kpi-libelle">Répartition</span>
+    {% if total %}
+    <div class="flex h-2.5 rounded-full overflow-hidden bg-filet" role="img" aria-label="Répartition des documents terminés">
+      {% for c, libelle, couleur in cats if pc.get(c) %}<span class="block h-full bg-{{ couleur }}" style="width: {{ 100 * pc[c] / total }}%" title="{{ libelle }} : {{ pc[c] }}"></span>{% endfor %}
+    </div>
+    <ul class="flex flex-col gap-0.5 text-[13px]">
+      {% for c, libelle, couleur in cats if pc.get(c) %}
+      <li class="flex items-center gap-2"><span class="w-2 h-2 rounded-full bg-{{ couleur }}"></span>{{ libelle }}<span class="ml-auto font-mono font-semibold">{{ pc[c] }}</span></li>
+      {% endfor %}
+    </ul>
+    {% else %}<span class="text-[13px] text-sourdine">aucun document terminé</span>{% endif %}
   </div>
-  <div class="kpi">
-    <div class="flex items-center justify-between gap-2"><span class="kpi-libelle">{{ filtrer("incidents", "Incidents") }}</span>
-      <span aria-hidden="true" class="w-10 h-10 rounded-xl bg-sortie-clair flex items-center justify-center"><span class="w-3 h-3 rounded-full bg-sortie"></span></span></div>
-    <span class="kpi-valeur">{{ pc.get("incident", 0) }}</span>
-    <span class="text-[13px] text-sourdine">panne d'un service : relancer ; image absente du bucket : retirer du lot</span>
-  </div>
-</div>
+</section>

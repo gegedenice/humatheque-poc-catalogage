@@ -81,20 +81,28 @@ def _libelle_routage(routage: str | None) -> str:
     return LIBELLES_ROUTAGE.get(r or "", r or "-")
 
 
+_VERSIONS: dict[str, tuple[float, str]] = {}
+
+
 def _version_statique(chemin: str) -> str:
     """Empreinte courte d'un fichier statique : l'URL change quand le fichier change
-    (sinon le navigateur garde l'ancienne feuille de style en cache)."""
+    (sinon le navigateur garde l'ancienne feuille de style en cache). Recalculée à chaque
+    page dès que le fichier change sur le disque (retour du 04/12 : calculée au seul
+    démarrage, elle servait l'ancien CSS et l'ancien JS avec des gabarits à jour)."""
     import hashlib
 
+    fichier = ICI / "static" / chemin
     try:
-        return hashlib.sha256((ICI / "static" / chemin).read_bytes()).hexdigest()[:10]
+        mtime = fichier.stat().st_mtime
+        if chemin not in _VERSIONS or _VERSIONS[chemin][0] != mtime:
+            _VERSIONS[chemin] = (mtime, hashlib.sha256(fichier.read_bytes()).hexdigest()[:10])
+        return _VERSIONS[chemin][1]
     except OSError:
         return "0"
 
 
 gabarits.env.globals.update(classe_routage=_classe_routage, libelle_routage=_libelle_routage,
-                            v_css=_version_statique("css/app.css"), v_js=_version_statique("js/editeur-regles.js"),
-                            v_app=_version_statique("js/app.js"))
+                            version_statique=_version_statique)
 gabarits.env.filters["date"] = lambda d, f="%d/%m %H:%M": d.astimezone().strftime(f) if d else ""
 
 
