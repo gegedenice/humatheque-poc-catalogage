@@ -44,6 +44,11 @@ def test_assigner_depuis_le_lot_et_prevenir(client, app):
     ids = [l.dossier_id for l in app.vue_lot(lot_id).file]
     page = html.unescape(client.get(lot).text)
     assert 'id="form-assigner"' in page and page.count('name="dossiers"') == 2
+    # retour du 04/12 : titre cliquable, action dans la colonne Issue, plus de colonne Action
+    assert page.count(f'href="/dossiers/{ids[0]}"') == 2 and 'class="sr-only">Action' not in page
+    # la sélection reste en place quel que soit le filtre (ici aucune ligne affichée)
+    filtre = html.unescape(client.get(f"{lot}/documents", params={"filtre": "creees"}).text)
+    assert 'id="form-assigner"' in filtre and "Tout cocher" in filtre and 'name="dossiers"' not in filtre
     r = client.post(f"{lot}/assigner", data={"dossiers": ids[:1], "a": "Camille Durand", "auteur": "Alex Martin",
                                              "retour": f"/lots/{lot_id}?filtre=a_reprendre"})
     assert r.status_code == 303 and r.headers["location"].startswith(f"/lots/{lot_id}?filtre=a_reprendre&prevenir=")

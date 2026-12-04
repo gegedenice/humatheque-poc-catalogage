@@ -827,7 +827,14 @@ défaut sur la version générée.
     avec les nombres), Étape (étapes présentes dans le lot) et Assigné à (tous,
     non assignés, chaque catalogueur) ; une **recherche** (titre, chemin,
     auteur, PPN) se combine aux filtres ; l'adresse de la page suit filtres et
-    recherche ; les indicateurs du haut gardent les totaux ;
+    recherche ; les indicateurs du haut gardent les totaux. Lisibilité
+    (retour du 04/12) : la liste prend toute la largeur (répartition,
+    avancement et journal passent dessous), sans défilement horizontal ; le
+    titre du document ouvre le dossier, « Reprendre » ou « Voir » est sous la
+    puce de la colonne Issue, le motif est tronqué à trois lignes (texte
+    complet au survol) ; la colonne de sélection pour assigner reste affichée
+    quel que soit le filtre dès que le lot a des documents à reprendre ou en
+    incident (seules ces lignes ont une case) ;
   - **recherche dans tous les lots** (décision du 04/12) : champ dans le
     bandeau supérieur, page `/recherche` (mêmes critères, lots archivés en
     option), avec le lot, l'issue et l'assignation de chaque document ;
