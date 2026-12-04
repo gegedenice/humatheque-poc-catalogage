@@ -20,7 +20,9 @@ from services_simules import simuler
 
 @pytest.fixture
 def app(tmp_path):
-    shutil.copytree(RACINE / "projets" / "theses-memoires" / "regles", tmp_path / "projets" / "theses-memoires" / "regles", ignore=shutil.ignore_patterns("archives"))
+    # copie du projet (règles, prompts) : les tests n'écrivent jamais dans le dépôt
+    shutil.copytree(RACINE / "projets" / "theses-memoires", tmp_path / "projets" / "theses-memoires",
+                    ignore=shutil.ignore_patterns("archives"))
     reglages = Reglages(_env_file=None).model_copy(update={"racine": tmp_path})
     return Application(store=Store(tmp_path / "data" / "t.db"), reglages=reglages,
                        fabrique=lambda s, f: sim.services(s, f), executeur=ExecuteurSynchrone())

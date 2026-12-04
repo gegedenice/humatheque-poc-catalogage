@@ -1,4 +1,4 @@
-"""Générateur de notice à partir des zones structurées (socle + variante).
+"""Générateur de notice à partir des zones structurées (modèle de notice de `regles/notice/`).
 
 Chaque zone et chaque sous-zone sont des objets configurables dans le studio
 (page Règles › Notice UNIMARC) ; ce module ne contient aucune règle de
@@ -10,7 +10,7 @@ catalogage, seulement l'interprétation de leurs propriétés :
 - valeur absente : omettre la sous-zone, valeur de repli, ou vérification
   humaine (la sous-zone est omise et une vérification est demandée) ;
 - autorité : une zone par personne / organisme, rendue selon un mode partagé
-  (`RENDUS`, choisi par type dans le socle) ;
+  (`RENDUS`, choisi par type dans le modèle de notice) ;
 - une zone dont toutes les sous-zones à variable sont absentes est omise, sauf
   si chacune a une valeur de repli.
 """

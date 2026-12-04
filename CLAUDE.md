@@ -10,8 +10,9 @@ les étapes Alma → provenance → Sudoc → IdRef → Dewey → création (ord
 chaque groupe, c'est l'ordre d'exécution), chacune avec
 son arbre de décision sur les codes renvoyés par l'API, sans traduction, et des
 résultats simples : stop, stop à reprendre, conversion, poursuite, poursuite
-avec alerte, poursuite à reprendre, création ; `notice/`, socle et variantes
-de la notice en zones et sous-zones structurées ; `conversions/`, scripts de
+avec alerte, poursuite à reprendre, création ; `notice/`, un modèle de notice
+complet par fichier (pas de socle commun ; un nouveau modèle se crée par
+duplication), en zones et sous-zones structurées ; `conversions/`, scripts de
 conversion des notices Sudoc, opérations sur les lignes de la notice). Mot d'ordre : SIMPLE. Spécification fonctionnelle
 complète : `docs/SPEC.md`. La lire avant toute modification. Les exigences du
 wiki projet (ING-*, VLM-*, ALM-SUD-*) y sont tracées au §12 : citer leur
@@ -20,7 +21,7 @@ identifiant dans les tests et les messages de commit qui les couvrent.
 ## Principes non négociables
 
 1. **Aucune règle UNIMARC codée en dur.** Les zones, sous-zones, valeurs fixes et
-   codes de fonction viennent de `regles/notice/` (socle + variantes) ; la décision et
+   codes de fonction viennent de `regles/notice/` (modèles de notice) ; la décision et
    l'issue (terminé, à reprendre, incident) viennent de `regles/pipeline.yaml`.
    Si une
    règle manque, on la signale (vérificateur, `check-spec`), on ne l'invente pas.

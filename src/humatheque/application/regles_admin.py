@@ -131,7 +131,7 @@ class AdministrationRegles:
                 if n.notice:
                     atteintes.setdefault(n.notice, []).append(e.libelle)
         profils = [ProfilVue(profil=nom, libelle=v.libelle or nom, fichier=v.fichier,
-                             decisions=sorted(set(atteintes.get(nom, [])))) for nom, v in r.variantes.items()]
+                             decisions=sorted(set(atteintes.get(nom, [])))) for nom, v in r.notices.items()]
         exemple = self.exemple_variables()
         variables = [{"nom": n, **v.model_dump(exclude={"nom"}), "exemple": _apercu_valeur(exemple.get(n))}
                      for n, v in r.variables.items()]
@@ -361,7 +361,7 @@ class AdministrationRegles:
         return variables, source
 
     def apercu_profil(self: "Application", profil: str, dossier_id: str | None = None) -> Apercu:
-        if profil not in self.regles.variantes:
+        if profil not in self.regles.notices:
             raise Introuvable(f"profil {profil}")
         variables, source = self._variables_essai(dossier_id)
         n = generer(self.regles, profil, variables)
@@ -380,7 +380,7 @@ class AdministrationRegles:
         donnees = [{"nom": n, "source": v.source, "valeur": variables.get(n), "disponible": v.disponible}
                    for n, v in self.regles.variables.items()]
         cible = profil or parcours.notice
-        apercu = self.apercu_profil(cible, dossier_id) if cible in self.regles.variantes else None
+        apercu = self.apercu_profil(cible, dossier_id) if cible in self.regles.notices else None
         return BancEssai(source=source, parcours=parcours, donnees=donnees, apercu=apercu, profil_essaye=cible)
 
     def non_regression(self: "Application", limite: int = 25) -> NonRegression:
@@ -394,7 +394,7 @@ class AdministrationRegles:
                 if comparees >= limite:
                     break
                 profil = d.decision.profil_cible if d.decision else None
-                if not (d.notice_texte and d.metadonnees and profil in self.regles.variantes):
+                if not (d.notice_texte and d.metadonnees and profil in self.regles.notices):
                     continue
                 res = ResultatsServices(personnes=d.idref_personnes, organisations=d.idref_organisations,
                                         dewey_code=d.dewey.code if d.dewey else None)
@@ -439,15 +439,51 @@ class AdministrationRegles:
         ancien = chemin.read_text(encoding="utf-8")
         if ancien == texte:
             raise ActionImpossible("aucune modification à enregistrer")
+        return self._ecrire_regles(fichier, ancien, texte, auteur)
+
+    def creer_fichier_regles(self: "Application", fichier: str, texte: str, auteur: str) -> EnregistrementRegles:
+        """Nouveau fichier de règles (modèle de notice dupliqué) : vérifié avec les autres."""
+        if not auteur.strip():
+            raise ActionImpossible("le nom du catalogueur est requis")
+        if fichier in fichiers_regles(self.reglages.dossier_regles):
+            raise ActionImpossible(f"{fichier} existe déjà")
+        rapport = verifier_textes({fichier: texte}, self.reglages)
+        if rapport.bloquant:
+            raise ReglesRefusees(rapport)
+        return self._ecrire_regles(fichier, None, texte, auteur)
+
+    def supprimer_fichier_regles(self: "Application", fichier: str, auteur: str) -> EnregistrementRegles:
+        """Retire un fichier de règles (archivé, journalisé) ; l'appelant vérifie qu'il n'est plus utilisé."""
+        chemin = self._fichier_autorise(fichier)
+        if not auteur.strip():
+            raise ActionImpossible("le nom du catalogueur est requis")
+        return self._ecrire_regles(fichier, chemin.read_text(encoding="utf-8"), None, auteur)
+
+    def _ecrire_regles(self: "Application", fichier: str, ancien: str | None, texte: str | None,
+                       auteur: str) -> EnregistrementRegles:
+        """Écrit (ou crée, ou retire si `texte` est None) un fichier : archive de l'ancien
+        texte, rechargement, journal. Restaure l'ancien état si les règles deviennent illisibles."""
+        chemin = self.reglages.dossier_regles / fichier
         horodatage = datetime.now(UTC)
         archive = self.reglages.dossier_regles / "archives" / horodatage.strftime("%Y%m%dT%H%M%S%fZ") / fichier
         archive.parent.mkdir(parents=True, exist_ok=True)
-        archive.write_text(ancien, encoding="utf-8")
-        chemin.write_text(texte, encoding="utf-8")
+        archive.write_text(ancien or "", encoding="utf-8")
+
+        def restaurer() -> None:
+            if ancien is None:
+                chemin.unlink(missing_ok=True)
+            else:
+                chemin.write_text(ancien, encoding="utf-8")
+
+        if texte is None:
+            chemin.unlink()
+        else:
+            chemin.parent.mkdir(parents=True, exist_ok=True)
+            chemin.write_text(texte, encoding="utf-8")
         try:
             regles = charger_regles(self.reglages)
         except ReglesInvalides as e:  # ne devrait pas arriver (vérifié avant) : on restaure
-            chemin.write_text(ancien, encoding="utf-8")
+            restaurer()
             raise ActionImpossible(f"règles illisibles après écriture, fichier restauré : {e}") from e
         with self._verrou:
             self.regles = regles
@@ -455,8 +491,10 @@ class AdministrationRegles:
         rel_archive = archive.relative_to(self.reglages.dossier_regles).as_posix()
         journal = self.reglages.dossier_data / JOURNAL
         journal.parent.mkdir(parents=True, exist_ok=True)
+        quoi = {None: "création"}.get(ancien, "suppression" if texte is None else "")
         with journal.open("a", encoding="utf-8") as f:
-            f.write(json.dumps({"le": horodatage.isoformat(), "auteur": auteur.strip(), "fichier": fichier,
+            f.write(json.dumps({"le": horodatage.isoformat(), "auteur": auteur.strip(),
+                                "fichier": fichier + (f" ({quoi})" if quoi else ""),
                                 "archive": rel_archive}, ensure_ascii=False) + "\n")
         return EnregistrementRegles(fichier=fichier, archive=rel_archive, version=regles.version,
                                     rapport=self._rapport)

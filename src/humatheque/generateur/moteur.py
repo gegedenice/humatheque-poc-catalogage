@@ -1,4 +1,4 @@
-"""Générateur (SPEC §8) : contexte du document + notice-modèle (socle + variante de `regles/notice/`) → notice.
+"""Générateur (SPEC §8) : contexte du document + notice-modèle (modèle de `regles/notice/<notice>.yaml`) → notice.
 
 Le générateur ne lit que le contexte : `variables_profil` en tire les variables
 de `regles/variables.yaml`, puis `regles.notice.generer` remplit les zones.

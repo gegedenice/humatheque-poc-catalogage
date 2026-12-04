@@ -27,7 +27,7 @@ def _page(request: Request, onglet: str = "pipeline", **contexte):
     if onglet == "modifier" and "texte" not in contexte:
         contexte["texte"] = a.texte_regles(contexte["fichier"])
     if onglet == "notice":
-        contexte["notice"] = a.vue_notice_modele(contexte.get("variante") or "socle")
+        contexte["notice"] = a.vue_notice_modele(contexte.get("modele") or None)
     if onglet == "alertes":
         contexte["vue_alertes"] = a.vue_alertes()
     if onglet == "conversions":
@@ -38,9 +38,9 @@ def _page(request: Request, onglet: str = "pipeline", **contexte):
 
 @routeur.get("/admin/regles")
 def page_regles(request: Request, onglet: str = "pipeline", fichier: str | None = None,
-                profil: str | None = None, enregistre: str | None = None, variante: str = "socle",
+                profil: str | None = None, enregistre: str | None = None, modele: str = "",
                 zone: str | None = None, dossier: str | None = None):
-    contexte = {"profil": profil, "enregistre": enregistre, "variante": variante, "zone_ouverte": zone,
+    contexte = {"profil": profil, "enregistre": enregistre, "modele": modele, "zone_ouverte": zone,
                 "dossier_essai": dossier}
     if fichier:
         contexte["fichier"] = fichier
@@ -268,34 +268,40 @@ def _appliquer_action(z: ZoneRegle, action: str) -> tuple[ZoneRegle, int | None]
     return z.model_copy(update={"sous_zones": szs}), ouvrir
 
 
-def _contexte_editeur(request: Request, variante: str, zone: ZoneRegle, ancien_id: str | None,
-                      origine: str | None, refus_zone=None) -> dict:
+def _contexte_editeur(request: Request, modele: str, zone: ZoneRegle, ancien_id: str | None,
+                      refus_zone=None) -> dict:
     from humatheque.regles.moteur import conventions
 
     a = _app(request)
-    lignes, alertes = a.apercu_zone(zone, variante)
-    vue = a.vue_notice_modele(variante)
-    return dict(zone=zone, variante=variante, ancien_id=ancien_id, origine=origine, refus_zone=refus_zone,
+    lignes, alertes = a.apercu_zone(zone, modele)
+    vue = a.vue_notice_modele(modele)
+    return dict(zone=zone, modele=vue.modele, ancien_id=ancien_id, refus_zone=refus_zone,
                 vue_variables=a.variables_studio(), attributs=conventions()["attributs"], modes_rendu=vue.modes_rendu,
                 rendus=vue.rendus, apercu_zone=lignes, apercu_alertes=alertes)
 
 
-def _editeur_zone(request: Request, variante: str, zone: ZoneRegle, ancien_id: str | None, origine: str | None,
-                  ouvrir: int | None = None, retiree: bool = False):
-    return _rendre(request, "_notice_zone.html", retiree=retiree, ouvrir=ouvrir,
-                   **_contexte_editeur(request, variante, zone, ancien_id, origine))
+def _editeur_zone(request: Request, modele: str, zone: ZoneRegle, ancien_id: str | None, ouvrir: int | None = None):
+    return _rendre(request, "_notice_zone.html", ouvrir=ouvrir, **_contexte_editeur(request, modele, zone, ancien_id))
+
+
+def _refus(request: Request, modele: str, rapport, **contexte):
+    reponse = _page(request, "notice", modele=modele, refus=rapport, **contexte)
+    reponse.status_code = 422
+    return reponse
+
+
+def _url_notice(modele: str, archive: str, zone: str | None = None) -> str:
+    return (f"/admin/regles?onglet=notice&modele={quote(modele)}" + (f"&zone={quote(zone)}" if zone else "")
+            + f"&enregistre={quote(archive)}")
 
 
 @routeur.get("/admin/regles/notice/zone")
-def editeur_zone(request: Request, variante: str = "socle", id: str = ""):
+def editeur_zone(request: Request, modele: str = "", id: str = ""):
     a = _app(request)
     if not id:
         vide = ZoneRegle(id="", zone="", sous_zones=[SousZoneRegle(code="a", constante="")])
-        return _editeur_zone(request, variante, vide, None, None, ouvrir=0)
-    zv = next((zv for zv in a.vue_notice_modele(variante).zones if zv.zone.id == id), None)
-    if zv is None:
-        raise Introuvable(f"zone {id}")
-    return _editeur_zone(request, variante, zv.zone, id, zv.origine, retiree=zv.retiree)
+        return _editeur_zone(request, modele, vide, None, ouvrir=0)
+    return _editeur_zone(request, modele, a.zone_regle(modele, id), id)
 
 
 @routeur.post("/admin/regles/notice/zone/brouillon")
@@ -304,57 +310,69 @@ async def brouillon_zone(request: Request):
     zone, ouvrir = _appliquer_action(_zone_depuis_formulaire(f), str(f.get("action") or ""))
     if ouvrir is None and str(f.get("ouvrir") or "").isdigit():
         ouvrir = int(str(f.get("ouvrir")))
-    return _editeur_zone(request, str(f.get("variante") or "socle"), zone, str(f.get("ancien_id") or "") or None,
-                         str(f.get("origine") or "") or None, ouvrir)
+    return _editeur_zone(request, str(f.get("modele") or ""), zone, str(f.get("ancien_id") or "") or None, ouvrir)
 
 
 @routeur.post("/admin/regles/notice/zone")
 async def enregistrer_zone(request: Request):
     a = _app(request)
     f = await request.form()
-    variante = str(f.get("variante") or "socle")
+    modele = str(f.get("modele") or "")
     auteur = _auteur(str(f.get("auteur") or ""))
     zone = _zone_depuis_formulaire(f)
     ancien = str(f.get("ancien_id") or "") or None
     try:
-        r = a.enregistrer_zone(variante, ancien, zone, str(f.get("portee") or "socle"), auteur)
+        r = a.enregistrer_zone(modele, ancien, zone, auteur)
     except ReglesRefusees as e:
-        reponse = _page(request, "notice", variante=variante,
-                        editeur=_contexte_editeur(request, variante, zone, ancien, str(f.get("origine") or "") or None,
-                                                  e.rapport))
+        reponse = _page(request, "notice", modele=modele,
+                        editeur=_contexte_editeur(request, modele, zone, ancien, e.rapport))
         reponse.status_code = 422
         return reponse
-    return _apres_enregistrement(f"/admin/regles?onglet=notice&variante={quote(variante)}&zone={quote(zone.id)}"
-                                 f"&enregistre={quote(r.archive)}", auteur)
+    return _apres_enregistrement(_url_notice(modele, r.archive, zone.id), auteur)
 
 
-@routeur.post("/admin/regles/notice/zone/operation")
-def operation_zone(request: Request, variante: Annotated[str, Form()], id: Annotated[str, Form()],
-                   operation: Annotated[str, Form()], auteur: Annotated[str, Form()] = ""):
-    a = _app(request)
+@routeur.post("/admin/regles/notice/zone/supprimer")
+def supprimer_zone(request: Request, modele: Annotated[str, Form()], id: Annotated[str, Form()],
+                   auteur: Annotated[str, Form()] = ""):
     auteur = _auteur(auteur)
     try:
-        r = a.modifier_presence_zone(variante, id, operation, auteur)
+        r = _app(request).supprimer_zone(modele, id, auteur)
     except ReglesRefusees as e:
-        reponse = _page(request, "notice", variante=variante, refus=e.rapport)
-        reponse.status_code = 422
-        return reponse
-    return _apres_enregistrement(f"/admin/regles?onglet=notice&variante={quote(variante)}"
-                                 f"&enregistre={quote(r.archive)}", auteur)
+        return _refus(request, modele, e.rapport)
+    return _apres_enregistrement(_url_notice(modele, r.archive), auteur)
 
 
-@routeur.post("/admin/regles/notice/rendus")
-async def enregistrer_rendus(request: Request):
-    a = _app(request)
+@routeur.post("/admin/regles/notice/modele")
+async def proprietes_modele(request: Request):
+    """Libellé, description et rendu des autorités du modèle affiché."""
     f = await request.form()
+    modele = str(f.get("modele") or "")
     auteur = _auteur(str(f.get("auteur") or ""))
     rendus = {k.removeprefix("rendu."): str(v) for k, v in f.items() if k.startswith("rendu.")}
     try:
-        r = a.enregistrer_rendus(rendus, auteur)
+        r = _app(request).enregistrer_proprietes_modele(modele, str(f.get("libelle") or ""),
+                                                         str(f.get("description") or ""), rendus, auteur)
     except ReglesRefusees as e:
-        reponse = _page(request, "notice", refus=e.rapport)
-        reponse.status_code = 422
-        return reponse
+        return _refus(request, modele, e.rapport)
+    return _apres_enregistrement(_url_notice(modele, r.archive), auteur)
+
+
+@routeur.post("/admin/regles/notice/dupliquer")
+def dupliquer_modele(request: Request, source: Annotated[str, Form()], nom: Annotated[str, Form()] = "",
+                     libelle: Annotated[str, Form()] = "", auteur: Annotated[str, Form()] = ""):
+    """Nouveau modèle de notice, copie complète du modèle affiché (décision du 04/12)."""
+    auteur = _auteur(auteur)
+    try:
+        r = _app(request).dupliquer_modele(source, nom, libelle, auteur)
+    except ReglesRefusees as e:
+        return _refus(request, source, e.rapport)
+    return _apres_enregistrement(_url_notice(nom.strip().lower(), r.archive), auteur)
+
+
+@routeur.post("/admin/regles/notice/supprimer")
+def supprimer_modele(request: Request, modele: Annotated[str, Form()], auteur: Annotated[str, Form()] = ""):
+    auteur = _auteur(auteur)
+    r = _app(request).supprimer_modele(modele, auteur)
     return _apres_enregistrement(f"/admin/regles?onglet=notice&enregistre={quote(r.archive)}", auteur)
 
 

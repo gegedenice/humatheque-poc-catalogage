@@ -97,7 +97,7 @@ def test_page_et_admin(tmp_path):
     import shutil
     from conftest import RACINE
 
-    shutil.copytree(RACINE / "projets" / "theses-memoires" / "regles", tmp_path / "projets" / "theses-memoires" / "regles", ignore=shutil.ignore_patterns("archives"))
+    shutil.copytree(RACINE / "projets" / "theses-memoires", tmp_path / "projets" / "theses-memoires", ignore=shutil.ignore_patterns("archives"))
     app = Application(store=Store(tmp_path / "t.db"), reglages=_r().model_copy(update={"racine": tmp_path}),
                       executeur=ExecuteurSynchrone(), depot=None)
     c = TestClient(create_app(app))

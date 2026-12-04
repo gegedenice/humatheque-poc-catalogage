@@ -30,7 +30,7 @@ humatheque-catalogage/
   CLAUDE.md  docs/SPEC.md  pyproject.toml  .env.example
   Dockerfile  docker-compose.yml
   projets/<id>/             un dossier par projet (§11) : projet.yaml (nom, description)
-    regles/                 règles de catalogage (§7, §8) : variables, pipeline, notice/ (socle, variantes)
+    regles/                 règles de catalogage (§7, §8) : variables, pipeline, notice/ (un modèle par fichier)
     prompts/                prompts d'extraction externalisés (VLM-T-005)
   reference/                POC, maquette, mindmap, moteur-regles/ (lecture seule)
   src/humatheque/
@@ -471,8 +471,7 @@ Le studio écrit des fichiers YAML versionnés, validés avant enregistrement.
 |---|---|
 | `regles/variables.yaml` | Dictionnaire des variables : `source`, `type` (texte, personne, organisme), `liste`, `disponible`, `description` |
 | `regles/pipeline.yaml` | Pipeline (§7) : étapes, variables lues (codes des API), arbre de décision et résultats |
-| `regles/notice/socle.yaml` | Socle commun de la notice : zones structurées, rendu des autorités |
-| `regles/notice/variantes/*.yaml` | Variantes (thèse originale imprimée, thèse de reproduction imprimée, mémoire original imprimé) : zones ajoutées, remplacées, retirées |
+| `regles/notice/<notice>.yaml` | Modèles de notice (thèse originale imprimée, thèse de reproduction imprimée, mémoire original imprimé…) : chacun complet, zones structurées et rendu des autorités |
 
 Le dossier des règles est celui du projet courant, `projets/<id>/regles/`
 (`REGLES_DIR` ne sert plus qu'aux outils et aux tests). Le bouton
@@ -481,16 +480,26 @@ et empreinte des fichiers) est enregistrée dans chaque dossier. L'API
 `GET /api/v1/regles` les sert tels quels. Les anciens profils WinIBW
 (`regles/profils/`, lignes `ZZZ II$a{x} || repli`) ont été convertis
 automatiquement en socle + variantes, sans écart sur 33 cas comparés
-(11 contextes × 3 profils), puis supprimés ; rule-engine est retiré.
+(11 contextes × 3 profils), puis supprimés ; rule-engine est retiré. Le socle
+commun a été retiré à son tour (décision du 04/12, §8.2).
 
-### 8.2 Notice structurée : socle, variantes, zones
+### 8.2 Notice structurée : modèles de notice, zones
 
-Une **notice-modèle** (ce que désigne le `profil` d'une décision) = le socle +
-une variante. Le socle réunit les zones communes ; une variante `ajouter` des
-zones, en `remplacer` (même `id`) ou en `retirer`.
+Une **notice-modèle** (ce que désigne le `profil` d'une décision, la `notice`
+d'une branche « création » ou « conversion ») est un fichier complet
+`regles/notice/<notice>.yaml` : toutes ses zones, champ par champ, et le rendu
+de ses autorités. **Décision du 04/12 : plus de socle commun** (factorisation
+jugée trop complexe pour les catalogueurs, en particulier pour les zones
+d'autorité) ; modifier un modèle ne touche jamais les autres. Un nouveau modèle
+se crée en **dupliquant** un modèle existant (studio, §9.3), puis on y fait
+mener une branche du pipeline. Migration automatique au démarrage : socle +
+chaque variante → un modèle complet par variante (contenu identique, anciens
+fichiers archivés dans `regles/archives/<horodatage>-socle/`).
 
 ```yaml
-# regles/notice/socle.yaml
+# regles/notice/these-originale-imprimee.yaml
+notice: these-originale-imprimee
+libelle: Thèse originale imprimée
 rendus: {personne: ppn_sinon_nom_prenom, organisme: ppn_sinon_forme}
 zones:
   - id: '328'
@@ -519,7 +528,7 @@ Chaque **sous-zone** a une seule sorte de valeur :
 | constante | `constante` |
 | donnée du document | `variable` (+ `attribut` : forme, nom, prenom, ppn), `prefixe`, `suffixe` ; variable liste : `liste: repeter` (une sous-zone par valeur) ou `joindre` (`separateur`, `dernier`) |
 | composition | `parties` : textes fixes et variables mis bout à bout (029 $b = année + code établissement + numéro NNT) |
-| autorité | `autorite` (personne ou organisme) ; `rendu` : mode partagé du socle par défaut |
+| autorité | `autorite` (personne ou organisme) ; `rendu` : par défaut, celui du modèle pour ce type |
 
 Et, sauf pour une constante, **si la valeur est absente** (`si_absente`) :
 ne pas produire la sous-zone (`omettre`), utiliser une valeur de repli
@@ -532,7 +541,7 @@ avec une exception).
 `ppn_sinon_forme`, `nom_prenom`, `forme`. Ils remplacent les replis `||`
 répétés dans chaque zone 7xx.
 
-Une **zone** porte `id` (unique, référencé par les variantes), `zone`
+Une **zone** porte `id` (unique dans le modèle), `zone`
 (étiquette), `indicateurs` (absents : zone de contrôle), `libelle`,
 `priorite`, `à_valider`, `actif` (`false` : documentée mais non produite),
 `remarque`.
@@ -550,11 +559,11 @@ Une **zone** porte `id` (unique, référencé par les variantes), `zone`
 5. **Priorité 1** : une zone `priorite: 1` qui ne produit rien déclenche une
    alerte en clair : « zone 029 obligatoire non produite (029 (these-originale-imprimee)) ».
 6. **`actif: false`** : jamais produite, listée comme « non couverte ».
-7. **Ordre** : zones triées par étiquette (ordre du socle, puis des ajouts, à
-   étiquette égale) ; sous-zones dans l'ordre configuré.
+7. **Ordre** : zones triées par étiquette (ordre du fichier à étiquette égale) ;
+   sous-zones dans l'ordre configuré.
 
-Chaque zone produite garde la trace de sa provenance (`id (socle)` ou
-`id (variante)`, et « à valider » le cas échéant), affichée en annotation dans
+Chaque zone produite garde la trace de sa provenance (`id (modèle)`, par
+exemple `328 (these-originale-imprimee)`, et « à valider » le cas échéant), affichée en annotation dans
 le dossier, l'éditeur et le banc d'essai. Décisions du 06/11 : 029$b =
 `{annee}{code_etab}{numero_nnt}` ; aucune zone 600 à 607 n'est produite.
 
@@ -569,9 +578,9 @@ chaque enregistrement depuis le studio (§9.3), affiché dans l'interface.
 | erreur | Étiquette hors 3 chiffres ; indicateurs hors 2 caractères ; code de sous-zone ; identifiant de zone en double |
 | erreur | Sous-zone sans valeur (zone active) ou avec deux sortes de valeur ; repli choisi sans valeur ; mode de rendu inconnu |
 | erreur | Variable absente de `variables.yaml` ; attribut impossible pour le type ; autorité qui n'est ni personne ni organisme ; zone répétée sur deux autorités |
-| erreur | Variante qui remplace ou retire une zone absente du socle, ou ajoute une zone déjà dans le socle |
+| erreur | Deux modèles de notice avec le même identifiant |
 | erreur | Pipeline : variable non lue par l'étape ; valeur absente des valeurs possibles ; résultat inconnu ; branche avec à la fois sous-branches et résultat (ou ni l'un ni l'autre) ; notice cible inconnue |
-| avertissement | Notice (variante) atteinte par aucune branche |
+| avertissement | Modèle de notice atteint par aucune branche (par exemple un modèle qu'on vient de dupliquer) |
 | info | **Cas qui tombent dans « sinon »** : combinaisons des valeurs possibles d'une étape, réduites aux variables qui comptent |
 | info | Variable utilisée par aucune zone active |
 
@@ -697,10 +706,15 @@ défaut sur la version générée.
       fichier est l'ordre d'exécution du workflow (noté dans le dossier,
       champ `ordre`). Le vérificateur refuse une étape qui teste `ephe` avant
       la provenance, et un mélange des groupes ;
-    - **Notice UNIMARC** : socle commun et variantes ; liste des zones ;
-      éditeur de zone (sous-zones listées puis paramétrées : sorte de valeur,
-      donnée, texte avant / après, plusieurs valeurs, si absente : omettre,
-      repli, vérification humaine), aperçu immédiat ; rendu des autorités ;
+    - **Notice UNIMARC** (décision du 04/12) : un onglet par modèle de notice,
+      sans socle commun ; liste des zones ; éditeur de zone (sous-zones
+      listées puis paramétrées : sorte de valeur, donnée, texte avant / après,
+      plusieurs valeurs, si absente : omettre, repli, vérification humaine),
+      aperçu immédiat, suppression ; « Ce modèle » : libellé, description et
+      rendu des autorités du modèle ; **« Dupliquer ce modèle »** (nouvel
+      identifiant et libellé, copie complète) ; « Supprimer ce modèle » (refusé
+      tant que le pipeline ou un script de conversion y mène ; archivé) ;
+      « Choisi par » : étapes du pipeline et scripts qui mènent au modèle ;
     - **Alertes** (décision du 11/11) : pour chaque famille d'alertes
       (pipeline, zone obligatoire, conversion, année illisible, $ dans une
       valeur, extraction divergente, document invalide, langue sans articles,
@@ -745,7 +759,7 @@ défaut sur la version générée.
   valide les notices créées ou converties sans point de reprise ouvert, sans
   alerte, sans valeur à vérifier, sans régénération en attente et sans erreur ;
   les autres restent à valider une par une (bilan par motif). Le statut « à
-  valider » d'une règle du socle ou d'une variante ne bloque pas : il porte sur
+  valider » d'une règle d'un modèle de notice ne bloque pas : il porte sur
   la règle, pas sur le document. « Supprimer définitivement »
   n'est possible que pour un lot archivé (confirmation) : dossiers, versions
   de notice et images téléversées sont effacés ; les dossiers S3 du lot
@@ -876,7 +890,7 @@ défaut sur la version générée.
     (ALM-SUD-F-004) ;
   - les réponses brutes des API, repliées par défaut et dépliables
     (ALM-SUD-F-003) ;
-  - la notice, chaque zone annotée par sa provenance (zone du socle ou de la variante, « à valider ») ;
+  - la notice, chaque zone annotée par sa provenance (zone du modèle, « à valider ») ;
   - les alertes.
 
   **Résolution d'exception** :

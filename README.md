@@ -84,8 +84,7 @@ migrée automatiquement au démarrage. Les secrets (`.env`) sont communs.
 | Fichier | Contenu |
 |---|---|
 | `projets/<id>/regles/variables.yaml` | données utilisables dans la notice (source, type, liste, disponible) |
-| `projets/<id>/regles/notice/socle.yaml` | zones communes de la notice : sous-zones configurables (constante, donnée, composition, autorité ; repli ou vérification si absente), rendu des autorités |
-| `projets/<id>/regles/notice/variantes/*.yaml` | thèse originale, thèse de reproduction, mémoire : zones ajoutées, remplacées, retirées |
+| `projets/<id>/regles/notice/<notice>.yaml` | un modèle de notice complet par fichier (thèse originale, thèse de reproduction, mémoire…) : zones et sous-zones configurables (constante, donnée, composition, autorité ; repli ou vérification si absente), rendu des autorités ; pas de socle commun, un nouveau modèle se crée en dupliquant un modèle existant |
 | `projets/<id>/regles/conversions/*.yaml` | scripts de conversion des notices Sudoc (opérations sur les lignes de la notice, sur le modèle des scripts WinIBW de l'Abes) ; studio, onglet « Conversions », avec banc d'essai |
 | `projets/<id>/regles/alertes.yaml` | alertes affichées au-dessus de la notice : libellé et affichage par famille |
 | `projets/<id>/regles/pipeline.yaml` | pipeline : Alma → provenance → Sudoc → IdRef → Dewey → création (l'ordre du fichier est l'ordre d'exécution, réglable dans le studio à l'intérieur de chaque groupe) ; pour chaque étape, arbre de décision sur les codes renvoyés par l'API (`status`, `thesis_state`), résultats `stop`, `stop à reprendre`, `conversion`, `poursuite` (avec alerte, à reprendre), `création` |
@@ -101,7 +100,7 @@ résultats du pipeline : `stop`, `conversion`, `création` → terminé ;
 
 **Studio de catalogage** (`/admin/regles`) : **Pipeline** (étapes numérotées,
 arbre indenté SI / ET / OU / SAUF / SINON, branches modifiables sur place,
-étape suivante indiquée), **Notice UNIMARC** (socle et variantes, éditeur de
+étape suivante indiquée), **Notice UNIMARC** (un onglet par modèle de notice, « Dupliquer ce modèle », éditeur de
 zones et de sous-zones avec aperçu immédiat), **Banc d'essai** (un document →
 parcours du pipeline, données préparées, notice avec provenance ;
 non-régression sur les notices déjà produites) et
@@ -248,7 +247,7 @@ src/humatheque/
   qualification/     agrégation des thesis_state
   decision/          provenance, valeurs lues par le pipeline (pipeline.yaml), décision
   conversion/        notice Sudoc existante (copie en v1, ISO 2709)
-  generateur/        notice d'un dossier (socle + variante) ; exports ISO 2709 et UNIMARC/XML
+  generateur/        notice d'un dossier (modèle de notice) ; exports ISO 2709 et UNIMARC/XML
   workflow/          orchestrateur : un document → un dossier, reprises
   ingestion/         stockage S3, constitution des documents
   notice/            notice éditable : analyse, validation, versions

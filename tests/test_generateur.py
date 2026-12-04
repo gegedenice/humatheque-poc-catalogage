@@ -1,5 +1,5 @@
-"""Générateur (SPEC §8.3, §11 étape 3) : notice structurée de regles/notice/ (socle +
-variantes) sur des contextes écrits à la main, et tests de reference/moteur-regles/tests/."""
+"""Générateur (SPEC §8.3, §11 étape 3) : notice structurée de regles/notice/ (un modèle
+complet par fichier) sur des contextes écrits à la main, et tests de reference/moteur-regles/tests/."""
 
 import copy
 import json
@@ -47,7 +47,7 @@ def test_328_reproduction_de_en_tete(originale, reproduction):
 def test_une_701_par_rapporteur_et_repli_sans_ppn(originale):
     rapporteurs = [z for z in originale.zones_de("701") if z.libelle == "rapporteur"]
     assert [z.texte() for z in rapporteurs] == ["701 #1$3TEST00004$4958$4555", "701 #1$aDurand$bClaire$4958$4555"]
-    assert "701-rapporteur (socle)" in originale.replis
+    assert "701-rapporteur (these-originale-imprimee)" in originale.replis
 
 
 def test_200g_unique_a_et_b(originale, regles):
@@ -113,23 +113,23 @@ def test_sous_titre_repete_dans_la_meme_200(originale):
 
 def test_zones_annotees_par_ligne(originale):
     (z105,) = originale.zones_de("105")
-    assert [(r.id, r.statut) for r in z105.regles] == [("105 (socle)", "à valider")]
+    assert [(r.id, r.statut) for r in z105.regles] == [("105 (these-originale-imprimee)", "à valider")]
     (z102,) = originale.zones_de("102")
-    assert [(r.id, r.statut) for r in z102.regles] == [("102 (socle)", "validée")]
-    assert "105 (socle) [à valider]" in vers_winibw(originale, annoter=True)
+    assert [(r.id, r.statut) for r in z102.regles] == [("102 (these-originale-imprimee)", "validée")]
+    assert "105 (these-originale-imprimee) [à valider]" in vers_winibw(originale, annoter=True)
 
 
 def test_inactives_listees_comme_non_couvertes(originale):
     non = {r.regle for r in originale.non_couvertes}
-    assert {"200-2 (socle)", "330 (socle)", "600 (socle)"} <= non
+    assert {"200-2 (these-originale-imprimee)", "330 (these-originale-imprimee)", "600 (these-originale-imprimee)"} <= non
     assert not originale.zones_de("330") and not originale.zones_de("600")
 
 
 def test_ligne_prioritaire_omise_alerte(regles):
     ctx = copy.deepcopy(THESE_ORIGINALE_EPHE) | {"titre_classement": None, "dewey": None, "author": []}
     n = generer(regles, ctx, ORIG)
-    assert "zone 700 obligatoire non produite (700-auteur (socle))" in n.alertes  # 700 sans auteur
-    assert not n.zones_de("686") and "zone 686 obligatoire non produite (686 (socle))" in n.alertes
+    assert "zone 700 obligatoire non produite (700-auteur (these-originale-imprimee))" in n.alertes  # 700 sans auteur
+    assert not n.zones_de("686") and "zone 686 obligatoire non produite (686 (these-originale-imprimee))" in n.alertes
     assert n.zones_de("200")[0].texte().startswith("200 1#$ele cas du Sénégal")  # $a omis
 
 
@@ -153,7 +153,7 @@ def test_personne_sans_ppn_ni_nom_omise(regles):
 def test_ligne_inactive_non_produite(regles_fabriquees):
     regles_fabriquees.modifier_zone("105", actif=False)
     n = Generateur(regles_fabriquees.charger()).generer(THESE_ORIGINALE_EPHE, ORIG)
-    assert not n.zones_de("105") and n.zones_de("102") and "105 (socle)" in {r.regle for r in n.non_couvertes}
+    assert not n.zones_de("105") and n.zones_de("102") and "105 (these-originale-imprimee)" in {r.regle for r in n.non_couvertes}
 
 
 def test_profil_inconnu(regles):
@@ -167,14 +167,14 @@ def test_verification_humaine_si_absente(regles_fabriquees):
     r = regles_fabriquees.charger()
     n = generer(r, copy.deepcopy(THESE_ORIGINALE_EPHE) | {"discipline": None}, ORIG)
     assert _lignes(n, "328") == ["328 #0$bThèse de doctorat$eÉcole pratique des hautes études$d1998"]
-    assert n.verifications == ["zone 328 $c (Discipline) : valeur absente, à vérifier [328 (socle)]"]
+    assert n.verifications == ["zone 328 $c (Discipline) : valeur absente, à vérifier [328 (these-originale-imprimee)]"]
     assert not generer(r, THESE_ORIGINALE_EPHE, ORIG).verifications
 
 
 def test_composition_et_rendu(regles_fabriquees):
     """Composition de parties (029 $b) et mode de rendu d'autorité forcé dans une sous-zone."""
     regles_fabriquees.modifier_sous_zone("700-auteur", "3", rendu="nom_prenom")
-    regles_fabriquees.ajouter_zone("socle", {"id": "330-essai", "zone": "330", "indicateurs": "##", "sous_zones": [
+    regles_fabriquees.ajouter_zone("tous", {"id": "330-essai", "zone": "330", "indicateurs": "##", "sous_zones": [
         {"code": "a", "parties": [{"texte": "Thèse ("}, {"variable": "annee"}, {"texte": ")"}]}]})
     n = generer(regles_fabriquees.charger(), THESE_ORIGINALE_EPHE, ORIG)
     assert _lignes(n, "700") == ["700 #1$aDubois$bJean-Daniel$4070"]

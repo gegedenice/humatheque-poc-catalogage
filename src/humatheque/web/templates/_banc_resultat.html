@@ -32,7 +32,7 @@
         <tbody>
         {% for z in a.zones %}
           <tr><td class="font-mono break-words">{{ z.texte | colorer_notice }}</td>
-            <td class="whitespace-nowrap text-xs"><a class="font-mono" href="/admin/regles?onglet=notice&variante={{ a.profil }}&zone={{ z.regles[0].split(' ')[0] if z.regles else '' }}">{{ z.regles | join(", ") }}</a>
+            <td class="whitespace-nowrap text-xs"><a class="font-mono" href="/admin/regles?onglet=notice&modele={{ a.profil }}&zone={{ z.regles[0].split(' ')[0] if z.regles else '' }}">{{ z.regles | join(", ") }}</a>
               {% if z.statut == "à valider" %}<span class="puce bg-decision-clair text-decision-fonce">à valider</span>{% endif %}
               {% if z.repli %}<span class="puce bg-rail text-sourdine">repli</span>{% endif %}</td></tr>
         {% endfor %}

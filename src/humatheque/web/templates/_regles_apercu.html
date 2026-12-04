@@ -1,4 +1,4 @@
-{# Aperçu d'une variante : notice produite sur le contexte d'un dossier ou de l'exemple. #}
+{# Aperçu d'un modèle de notice : notice produite sur le contexte d'un dossier ou de l'exemple. #}
 <div class="flex flex-col gap-3" aria-live="polite">
   <p class="text-[13px] text-sourdine">Profil <span class="font-mono">{{ apercu.profil }}</span> · contexte : {{ apercu.source }}</p>
   <pre class="font-mono text-[13px] leading-relaxed whitespace-pre-wrap break-words rounded-2xl border border-filet bg-[#fbfbfe] p-4 overflow-x-auto">{{ apercu.texte | colorer_notice }}</pre>

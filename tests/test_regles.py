@@ -18,7 +18,12 @@ def _codes(rapport, gravite=None):
 def test_chargement_regles_reelles(regles):
     assert set(regles.profils) == {"these-originale-imprimee", "these-reproduction-imprimee",
                                    "memoire-original-imprime"}
-    assert len(regles.socle.zones) == 34
+    # un modèle complet par fichier, sans socle commun (décision du 04/12)
+    assert {n: len(m.zones) for n, m in regles.notices.items()} == {
+        "these-originale-imprimee": 35, "these-reproduction-imprimee": 34, "memoire-original-imprime": 31}
+    assert regles.notices["these-originale-imprimee"].fichier == "notice/these-originale-imprimee.yaml"
+    assert regles.profils["memoire-original-imprime"].rendus == {"personne": "ppn_sinon_nom_prenom",
+                                                                  "organisme": "ppn_sinon_forme"}
     assert list(regles.etapes) == ["alma", "provenance", "sudoc", "idref", "dewey", "creation"]
     assert regles.etapes["alma"].variables["status"][0] == "academic_record_found"
     assert regles.etapes["sudoc"].sinon.resultat == "stop à reprendre"
@@ -26,8 +31,8 @@ def test_chargement_regles_reelles(regles):
     assert not regles.variables["numero_nnt"].disponible
     assert len(regles.empreinte) == 12 and regles.version.endswith(regles.empreinte)
     z = regles.profils["these-originale-imprimee"].zones[0]
-    assert (z.id, z.zone, z.trace, z.statut, z.indicateurs) == ("008", "008", "008 (socle)", "validée", None)
-    z328 = next(z for z in regles.socle.zones if z.id == "328")
+    assert (z.id, z.zone, z.trace, z.statut, z.indicateurs) == ("008", "008", "008 (these-originale-imprimee)", "validée", None)
+    z328 = next(z for z in regles.profils["these-originale-imprimee"].zones if z.id == "328")
     assert [(sz.code, sz.genre, sz.presence) for sz in z328.sous_zones][-1] == ("d", "variable", "repli « 19.. » si absente")
 
 
@@ -65,10 +70,11 @@ def test_yaml_invalide_avec_ligne(regles_fabriquees):
 
 
 def test_structure_absente(regles_fabriquees):
-    regles_fabriquees.ecrire("notice/socle.yaml", "zone: x\n")
-    with pytest.raises(ReglesInvalides, match="clés rendus et zones attendues"):
+    regles_fabriquees.ecrire("notice/these-originale-imprimee.yaml", "zone: x\n")
+    with pytest.raises(ReglesInvalides, match="clés notice et zones attendues"):
         regles_fabriquees.charger()
-    regles_fabriquees.ecrire("notice/socle.yaml", "zones: [{id: 1, zone: '100', inconnue: 2}]\n")
+    regles_fabriquees.ecrire("notice/these-originale-imprimee.yaml",
+                             "notice: these-originale-imprimee\nzones: [{id: 1, zone: '100', inconnue: 2}]\n")
     with pytest.raises(ReglesInvalides, match="inconnue"):
         regles_fabriquees.charger()
 
@@ -102,18 +108,19 @@ def test_pipeline_structure(regles_fabriquees):
     ({"id": "328", "zone": "328", "sous_zones": [{"code": "a", "constante": "X"}]}, "zone_doublon"),
 ])
 def test_defauts_de_zone(regles_fabriquees, zone, code):
-    regles_fabriquees.ajouter_zone("socle", zone)
+    regles_fabriquees.ajouter_zone("these-originale-imprimee", zone)
     assert code in _codes(verifier(regles_fabriquees.charger()), "erreur")
 
 
-def test_defauts_de_variante(regles_fabriquees):
-    v = regles_fabriquees.lire("notice/variantes/memoire-original-imprime.yaml")
-    v["retirer"].append("999")
-    v["remplacer"].append({"id": "998", "zone": "998", "sous_zones": [{"code": "a", "constante": "X"}]})
-    v.setdefault("ajouter", []).append({"id": "328", "zone": "328", "sous_zones": [{"code": "a", "constante": "X"}]})
-    regles_fabriquees.ecrire("notice/variantes/memoire-original-imprime.yaml", v)
-    codes = _codes(verifier(regles_fabriquees.charger()), "erreur")
-    assert codes.count("zone_inconnue") == 2 and "zone_doublon" in codes
+def test_modele_en_double_et_modele_non_atteint(regles_fabriquees):
+    """Un modèle par fichier : identifiant unique ; un modèle que rien n'atteint est signalé."""
+    copie = regles_fabriquees.lire("notice/these-originale-imprimee.yaml")
+    regles_fabriquees.ecrire("notice/copie.yaml", copie)
+    with pytest.raises(ReglesInvalides, match="déjà défini"):
+        regles_fabriquees.charger()
+    regles_fabriquees.ecrire("notice/copie.yaml", {**copie, "notice": "these-numerique"})
+    r = verifier(regles_fabriquees.charger())
+    assert not r.erreurs and [c.table for c in r.constats if c.code == "notice_non_atteinte"] == ["notice/copie.yaml"]
 
 
 @pytest.mark.parametrize("noeud, code", [

@@ -1,7 +1,7 @@
 """Validation d'une notice éditée (SPEC §9.2), affichée en marqueurs Monaco :
 
 - syntaxe : étiquette sur 3 chiffres, indicateurs, sous-zones $x non vides ;
-- règles de la notice-modèle du dossier (`regles/notice/` : socle + variante) : zones de priorité 1
+- règles de la notice-modèle du dossier (`regles/notice/<notice>.yaml`) : zones de priorité 1
   absentes (erreur), zones ou sous-zones produites par aucune ligne du profil
   (avertissement), PPN mal formés ($3, erreur).
 

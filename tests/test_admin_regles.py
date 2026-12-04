@@ -11,7 +11,7 @@ from humatheque.application import ActionImpossible, ReglesRefusees
 from services_simules import simuler
 from test_web import _televerser, app, client  # noqa: F401  (fixtures)
 
-PROFIL = "notice/socle.yaml"
+PROFIL = "notice/these-originale-imprimee.yaml"
 AUTEUR = {"auteur": "Camille"}
 
 
@@ -21,7 +21,7 @@ def _txt(r):
 
 # ---------------------------------------------------------------- pages
 @pytest.mark.parametrize("onglet, attendu", [
-    ("pipeline", "Le pipeline, étape par étape"), ("notice", "Socle commun"), ("essai", "Non-régression"),
+    ("pipeline", "Le pipeline, étape par étape"), ("notice", "Dupliquer ce modèle"), ("essai", "Non-régression"),
     ("modifier", 'id="editeur-regles"'), ("decisions", "Le pipeline, étape par étape"),  # ancien lien
 ])
 def test_onglets(client, onglet, attendu):
@@ -109,7 +109,7 @@ def test_banc_d_essai_parcours(client):
         "sudoc.status": "no_print_duplicate_found", "idref.status": "not_found", "dewey.status": "au_dessus_seuil"}))
     for etape in ["Provenance", "Alma", "Sudoc", "IdRef", "Dewey", "Création"]:
         assert etape in r, etape
-    assert "poursuite avec alerte" in r and "création these-originale-imprimee" in r and "328 (socle)" in r
+    assert "poursuite avec alerte" in r and "création these-originale-imprimee" in r and "328 (these-originale-imprimee)" in r
 
 
 @respx.mock
@@ -164,7 +164,7 @@ def test_enregistrer_refuse_un_brouillon_en_erreur(client, app):
 
 
 def test_fichier_hors_regles_refuse(app):
-    for f in ["../spec/Statuts_services.csv", "notice/variantes/nouvelle.yaml", "/etc/passwd"]:
+    for f in ["../spec/Statuts_services.csv", "notice/nouvelle.yaml", "/etc/passwd"]:
         with pytest.raises(ActionImpossible, match="inconnu"):
             app.texte_regles(f)
     with pytest.raises(ActionImpossible, match="aucune modification"):
@@ -197,10 +197,7 @@ def test_page_prompts_et_correspondances(client):
 
 
 def test_modifier_un_prompt(client, app, tmp_path):
-    import shutil
-    from conftest import RACINE
-    shutil.copytree(RACINE / "projets" / "theses-memoires" / "prompts",
-                    tmp_path / "projets" / "theses-memoires" / "prompts")  # ne pas écrire dans le dépôt
+    assert app.reglages.dossier_prompts.is_relative_to(tmp_path)  # copie : ne pas écrire dans le dépôt
     p = app.prompt("extraction_these.txt")
     texte = p.texte.replace("Return ONLY valid JSON.", "Return ONLY valid JSON, nothing else.")
     r = client.post("/admin/prompts", data={"nom": p.nom, "texte": texte, **AUTEUR})
@@ -263,6 +260,7 @@ def _avec_config(tmp_path):
 def test_champ_ajoute_au_prompt_jusqu_a_la_notice(client, app, tmp_path):
     """abstract ajouté au prompt → variable resume activée → zone 330 → notice (ING-T-002, VLM-T-002)."""
     _avec_config(tmp_path)
+    assert app.reglages.dossier_prompts.is_relative_to(tmp_path)  # copie : ne pas écrire dans le dépôt
     p = app.prompt("extraction_these.txt")
     texte = p.texte.replace('"language":', '"abstract": "Abstract of the thesis, if present",\n  "language":')
     assert client.post("/admin/prompts", data={"nom": p.nom, "texte": texte, **AUTEUR}).status_code == 303
@@ -280,11 +278,11 @@ def test_champ_ajoute_au_prompt_jusqu_a_la_notice(client, app, tmp_path):
             donnees[f"l-{k}-disponible"] = "1"
     assert client.post("/admin/prompts/variables", data=donnees).status_code == 303
     assert app.regles.variables["resume"].disponible
-    # zone 330 activée dans le socle, liée à la variable resume
+    # zone 330 activée dans le modèle de thèse originale, liée à la variable resume
     from humatheque.regles.modeles import ZoneRegle
     z = ZoneRegle.model_validate({"id": "330", "zone": "330", "libelle": "Résumé", "indicateurs": "##",
                                   "sous_zones": [{"code": "a", "variable": "resume"}]})
-    app.enregistrer_zone("socle", "330", z, "socle", "C")
+    app.enregistrer_zone("these-originale-imprimee", "330", z, "C")
     import services_simules as sim
     from humatheque.contexte import construire, normaliser_metadonnees, variables_profil
     from humatheque.regles.notice import generer
