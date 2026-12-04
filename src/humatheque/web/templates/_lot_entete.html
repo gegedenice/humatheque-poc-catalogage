@@ -54,7 +54,7 @@
   <a class="text-[13px] text-encre no-underline hover:underline" href="/lots/{{ vue.lot.id }}?filtre={{ code }}"
      hx-get="/lots/{{ vue.lot.id }}/documents?filtre={{ code }}" hx-include="#recherche-lot" hx-target="#liste-documents" hx-swap="outerHTML">{{ texte }}</a>
 {%- endmacro %}
-<div id="kpis-lot" class="grid gap-4 grid-cols-[repeat(auto-fit,minmax(220px,1fr))] mb-6" {% if oob %}hx-swap-oob="true"{% endif %}>
+<div id="kpis-lot" class="grid gap-3 sm:gap-4 grid-cols-2 lg:grid-cols-4 mb-6" {% if oob %}hx-swap-oob="true"{% endif %}>
   {{ kpi(ind.documents, "Documents", "dans le lot" ~ (" · " ~ ind.en_cours ~ " en cours" if ind.en_cours else ""), "principal") }}
   <div class="kpi">
     <div class="flex items-center justify-between gap-2"><span class="kpi-libelle">{{ filtrer("termines", "Terminés") }}</span>

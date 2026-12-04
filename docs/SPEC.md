@@ -847,8 +847,12 @@ défaut sur la version générée.
     non assignés, chaque catalogueur) ; une **recherche** (titre, chemin,
     auteur, PPN) se combine aux filtres ; l'adresse de la page suit filtres et
     recherche ; les indicateurs du haut gardent les totaux. Lisibilité
-    (retour du 04/12) : la liste prend toute la largeur (répartition,
-    avancement et journal passent dessous), sans défilement horizontal ; le
+    (retour du 04/12) : la répartition est en haut de page, la liste prend
+    toute la largeur (avancement et journal passent dessous), sans défilement
+    horizontal ; 10 lignes affichées par défaut, réglables par un curseur (pas
+    de 10, « Tout afficher », réglage mémorisé dans le navigateur ; « Tout
+    cocher » ne coche que les lignes affichées) ; pages en pleine largeur et
+    sans débordement horizontal du téléphone au grand écran ; le
     titre du document ouvre le dossier, « Reprendre » ou « Voir » est sous la
     puce de la colonne Issue, le motif est tronqué à trois lignes (texte
     complet au survol) ; la colonne de sélection pour assigner reste affichée
