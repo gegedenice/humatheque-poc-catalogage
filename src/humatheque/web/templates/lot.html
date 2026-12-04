@@ -53,6 +53,22 @@
   {% if validation.laissees %}Laissées à valider une par une : {{ validation.laissees }}.{% endif %}
 </div>
 {% endif %}
+{% if verification %}
+<div role="status" class="avis {% if verification.absents %}bg-sortie-clair text-sortie-fonce{% else %}bg-auto-clair text-auto-fonce{% endif %} mb-6">
+  {% if verification.absents %}{{ verification.absents }} document(s) dont une image est introuvable dans le bucket
+    (motif « image absente du bucket »). S'ils sont en incident, cochez-les puis « Retirer du lot » ; si les images ont été
+    déplacées, un balayage du bucket les reprendra.
+  {% else %}✓ Toutes les images sont dans le bucket ({{ verification.verifies }} document(s) vérifié(s)).{% endif %}
+  {% if verification.hors_bucket %}<span class="text-xs">{{ verification.hors_bucket }} document(s) téléversé(s) ou par URL, non vérifié(s).</span>{% endif %}
+</div>
+{% endif %}
+{% if retrait %}
+<div role="status" class="avis bg-auto-clair text-auto-fonce mb-6">
+  ✓ {{ retrait.retires }} document(s) retiré(s) du lot.
+  {% if retrait.laisses %}{{ retrait.laisses }} document(s) coché(s) laissé(s) : seuls les incidents se retirent.{% endif %}
+  Si leurs images ont été déplacées dans le bucket, lancez un balayage pour les reprendre.
+</div>
+{% endif %}
 {% if lien_prevenir %}
 <div role="status" class="avis bg-auto-clair text-auto-fonce flex flex-wrap items-center gap-3 mb-6">
   <span>✓ {{ nb_prevenir }} document(s) assigné(s) à <strong>{{ prevenir }}</strong>.</span>

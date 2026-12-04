@@ -162,6 +162,19 @@ class Store:
             c.execute("DELETE FROM dossiers WHERE lot_id = ?", (lot_id,))
             c.execute("DELETE FROM lots WHERE id = ?", (lot_id,))
 
+    def retirer_dossiers(self, lot_id: str, dossier_ids: list[str], retrait: dict[str, Any]) -> None:
+        """Retire des dossiers d'un lot (retour du 04/12) : dossiers et versions de notice
+        supprimés, retrait ajouté aux paramètres du lot, nombre de documents mis à jour."""
+        marques = ",".join("?" * len(dossier_ids))
+        with self._verrou, self._connexion() as c:
+            c.execute(f"DELETE FROM notice_versions WHERE dossier_id IN ({marques})", dossier_ids)
+            n = c.execute(f"DELETE FROM dossiers WHERE lot_id = ? AND id IN ({marques})",
+                          [lot_id, *dossier_ids]).rowcount
+            parametres = json.loads(c.execute("SELECT parametres FROM lots WHERE id = ?", (lot_id,)).fetchone()[0])
+            parametres.setdefault("retraits", []).append(retrait)
+            c.execute("UPDATE lots SET parametres = ?, nb_documents = nb_documents - ? WHERE id = ?",
+                      (json.dumps(parametres, ensure_ascii=False), n, lot_id))
+
     def terminer_lot(self, lot_id: str) -> None:
         with self._verrou, self._connexion() as c:
             c.execute("UPDATE lots SET termine_le = ? WHERE id = ? AND termine_le IS NULL", (_maintenant(), lot_id))

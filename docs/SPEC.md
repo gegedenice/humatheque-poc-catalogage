@@ -764,6 +764,21 @@ défaut sur la version générée.
   n'est possible que pour un lot archivé (confirmation) : dossiers, versions
   de notice et images téléversées sont effacés ; les dossiers S3 du lot
   redeviennent « nouveaux » au balayage suivant.
+- **Images absentes du bucket** (retour du 04/12) : une image déplacée ou
+  supprimée du bucket après le traitement met le document en incident sans
+  issue (relance toujours en échec, lot jamais archivable). Dans un lot issu
+  du bucket, **« Vérifier dans le bucket »** (bouton seulement, jamais
+  d'office ; `POST /api/v1/lots/{id}/verification-bucket`) contrôle chaque
+  image et le note sur le dossier (`images_absentes`, journal) : puce et motif
+  « image absente du bucket » dans la colonne Issue, relance refusée avec
+  ce motif. Une image revenue efface le signalement à la vérification
+  suivante. **« Retirer du lot (incidents) »** (documents cochés, au nom du
+  catalogueur, confirmation ; `POST /api/v1/lots/{id}/retrait`) : seuls les
+  documents en incident sont retirés, les autres cochés sont laissés ; leurs
+  dossiers et versions de notice sont supprimés, le retrait est inscrit dans
+  le journal du lot. Leur chemin redevient « nouveau » : un balayage reprend
+  une image remise en place ou déplacée (nouveau chemin), sans toucher aux
+  documents déjà traités.
 - **Projets** (décision du 04/12) : l'instance regroupe des projets de
   catalogage, accessibles à tous. Chacun a ses règles (`projets/<id>/regles/`),
   ses prompts (`projets/<id>/prompts/`), versionnés, et ses données

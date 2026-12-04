@@ -211,13 +211,18 @@ def lots(request: Request, etat: str = "", declencheur: str = "", type_document:
 # ---------------------------------------------------------------- lot (mode 2)
 @routeur.get("/lots/{lot_id}")
 def lot(request: Request, lot_id: str, filtre: str = "tous", q: str = "", assigne: str = "", etape: str = "",
-        prevenir: str = "", ids: str = "", validees: int | None = None, laissees: str = ""):
+        prevenir: str = "", ids: str = "", validees: int | None = None, laissees: str = "",
+        absents: int | None = None, verifies: int = 0, hors_bucket: int = 0,
+        retires: int | None = None, laisses: int = 0):
     a = _app(request)
     # Après une assignation : lien « Prévenir par mail » (mailto, messagerie de l'utilisateur)
     lien = a.lien_prevenir(prevenir, [i for i in ids.split(",") if i], str(request.base_url)) if prevenir else None
     return _rendre(request, "lot.html", vue=a.vue_lot(lot_id, filtre, q, assigne, etape),
                    prevenir=prevenir, lien_prevenir=lien, nb_prevenir=len([i for i in ids.split(",") if i]),
-                   validation=None if validees is None else {"validees": validees, "laissees": laissees})
+                   validation=None if validees is None else {"validees": validees, "laissees": laissees},
+                   verification=None if absents is None else {"absents": absents, "verifies": verifies,
+                                                              "hors_bucket": hors_bucket},
+                   retrait=None if retires is None else {"retires": retires, "laisses": laisses})
 
 
 @routeur.get("/lots/{lot_id}/fragment")
@@ -285,6 +290,29 @@ async def lot_assigner(request: Request, lot_id: str):
     if nom:
         retour += ("&" if "?" in retour else "?") + urlencode({"prevenir": nom, "ids": ",".join(ids)})
     return _rediriger(retour, auteur)
+
+
+@routeur.post("/lots/{lot_id}/verifier-bucket")
+def lot_verifier_bucket(request: Request, lot_id: str):
+    """Images du lot encore présentes dans le bucket ? (retour du 04/12)"""
+    from urllib.parse import urlencode
+
+    b = _app(request).verifier_bucket_lot(lot_id)
+    params = {"absents": len(b.absents), "verifies": b.verifies, "hors_bucket": b.hors_bucket}
+    if b.absents:
+        params["filtre"] = "incidents"
+    return _rediriger(f"/lots/{lot_id}?" + urlencode(params))
+
+
+@routeur.post("/lots/{lot_id}/retirer")
+async def lot_retirer(request: Request, lot_id: str):
+    """Retire du lot les documents cochés en incident (les autres sont laissés)."""
+    from urllib.parse import urlencode
+
+    f = await request.form()
+    auteur = _auteur(str(f.get("auteur") or ""))
+    b = _app(request).retirer_du_lot(lot_id, [str(v) for v in f.getlist("dossiers")], auteur)
+    return _rediriger(f"/lots/{lot_id}?" + urlencode({"retires": len(b.retires), "laisses": b.laisses}), auteur)
 
 
 @routeur.post("/lots/{lot_id}/nom")

@@ -18,8 +18,10 @@
 {% set couleurs = {"creee": "bg-auto-clair text-auto-fonce", "convertie": "bg-conversion-clair text-conversion-fonce",
                    "existante": "bg-primaire-clair text-primaire-fonce", "hors_outil": "bg-rail text-encre"} %}
 {# Sélection pour assigner : dès que le lot a des documents à traiter (à reprendre, en
-   incident, notice à valider), quel que soit le filtre affiché ; seules ces lignes ont une case. #}
-{% set avec_selection = catalogueurs and (pc.get("a_reprendre", 0) + pc.get("incident", 0) + vue.indicateurs.a_valider) > 0 %}
+   incident, notice à valider), quel que soit le filtre affiché ; seules ces lignes ont une case.
+   Retour du 04/12 : les documents en incident cochés peuvent aussi être retirés du lot. #}
+{% set avec_retrait = pc.get("incident", 0) > 0 and not vue.lot.archive_le %}
+{% set avec_selection = avec_retrait or (catalogueurs and (pc.get("a_reprendre", 0) + pc.get("incident", 0) + vue.indicateurs.a_valider) > 0) %}
 {% set avec_assignation = catalogueurs %}
 {% set nb_colonnes = 4 + (1 if avec_assignation else 0) + (1 if avec_selection else 0) %}
 {% macro filtre_colonne(nom, valeur, options, libelle) -%}
@@ -37,10 +39,11 @@
   <form id="form-assigner" method="post" action="/lots/{{ vue.lot.id }}/assigner" hx-boost="false"
         class="flex flex-wrap items-center gap-2 rounded-2xl bg-tonal px-3 py-2 text-sm">
     <input type="hidden" name="retour" value="/lots/{{ vue.lot.id }}?filtre={{ vue.filtre }}{% if vue.etape %}&etape={{ vue.etape }}{% endif %}{% if vue.q %}&q={{ vue.q | urlencode }}{% endif %}">
-    {# Sens de lecture (retour du 03/12) : « assigné par » → « assigné à » #}
+    {# Sens de lecture (retour du 03/12) : « par » → « assigné à » #}
     <span class="font-medium text-encre">Documents cochés :</span>
-    <label class="flex items-center gap-2"><span class="text-xs font-semibold uppercase tracking-wide text-sourdine">Assigné par</span>
+    <label class="flex items-center gap-2"><span class="text-xs font-semibold uppercase tracking-wide text-sourdine">Par</span>
       {{ selecteur_catalogueur(auteur, catalogueurs, "champ champ-sm w-44") }}</label>
+    {% if catalogueurs %}
     <span aria-hidden="true" class="text-lg text-sourdine">→</span>
     <label class="flex items-center gap-2"><span class="text-xs font-semibold uppercase tracking-wide text-sourdine">Assigné à</span>
       <select class="champ champ-sm w-48 font-medium" name="a">
@@ -48,6 +51,14 @@
         <option value="">personne (retirer l'assignation)</option>
       </select></label>
     <button class="btn-principal btn-sm">Assigner</button>
+    {% endif %}
+    {% if avec_retrait %}
+    {# Retour du 04/12 : documents en incident (image absente du bucket…) retirés du lot #}
+    <span class="flex-1"></span>
+    <button class="btn btn-sm text-sortie border-sortie" formaction="/lots/{{ vue.lot.id }}/retirer"
+            title="Seuls les documents en incident sont retirés ; les autres cochés sont laissés"
+            onclick="return confirm('Retirer du lot les documents cochés en incident ? Leurs dossiers sont supprimés (trace dans le journal du lot). Un balayage du bucket reprendra ceux qui y sont encore.')">Retirer du lot (incidents)</button>
+    {% endif %}
   </form>
   {% endif %}
 
@@ -81,6 +92,7 @@
         <td><span class="flex flex-col items-start gap-1">
           {% if l.categorie in couleurs %}<span class="puce {{ couleurs[l.categorie] }}">{{ {"creee": "Notice créée", "convertie": "Notice convertie", "existante": "Notice existante", "hors_outil": "Hors outil"}[l.categorie] }}</span>
           {% else %}{{ badge(l.routage) }}{% endif %}
+          {% if l.image_absente %}<span class="puce bg-sortie-clair text-sortie-fonce" title="{{ l.motif }}">image absente du bucket</span>{% endif %}
           {% if l.nb_exceptions %}<span class="text-xs text-decision">{{ l.nb_exceptions }} point(s) à valider</span>{% endif %}
           {% if l.validee %}<span class="text-xs font-medium text-auto">✓ validée</span>{% endif %}
           {% if l.repris and l.categorie in couleurs %}<span class="text-xs text-sourdine">repris par un catalogueur</span>{% endif %}

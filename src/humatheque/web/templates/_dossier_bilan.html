@@ -29,7 +29,13 @@
   {% elif b.cas == "incident" %}
     {% set e = d.etapes.get(b.etape) %}
     <p class="text-sm">{{ b.motif }}</p>
-    {% if e %}
+    {% if d.images_absentes %}
+    {# Retour du 04/12 : relancer ne servirait à rien, l'image n'est plus dans le bucket #}
+    <div class="avis bg-sortie-clair text-sortie-fonce text-sm">
+      Image absente du bucket : <span class="font-mono break-all">{{ d.images_absentes | join(", ") }}</span>.
+      Relance inutile. Depuis le lot : « Vérifier dans le bucket » si l'image a été remise en place, sinon cochez ce
+      document puis « Retirer du lot ».</div>
+    {% elif e %}
       {% if e.appels %}{% set a = e.appels[-1] %}<p class="text-xs font-mono break-all text-sourdine">{{ a.methode }} {{ a.url }} · HTTP {{ a.statut_http or "-" }}{% if a.erreur %} · {{ a.erreur }}{% endif %}</p>{% endif %}
       <p class="text-xs text-sourdine">{{ e.tentatives }} tentative(s){% if e.erreur %} · {{ e.erreur }}{% endif %}</p>
       <form method="post" action="/dossiers/{{ d.id }}/relancer" class="flex justify-end">
