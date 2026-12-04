@@ -731,8 +731,22 @@ défaut sur la version générée.
   Les lots et leurs dossiers ne sont pas touchés.
 - **Archivage des lots** (décision du 30/11) : « Archiver » (lot terminé)
   retire le lot des listes et des chiffres de l'accueil sans rien effacer ;
-  filtre « Archivés » sur la page Lots, « Désarchiver » sur le lot ; archivage
-  groupé des lots terminés sans rien à reprendre. « Supprimer définitivement »
+  filtre « Archivés » sur la page Lots, « Désarchiver » sur le lot.
+  **Seul un lot entièrement réglé s'archive** (décision du 04/12) : chaque
+  document a une notice validée (créée ou convertie, version courante
+  « validée »), une notice déjà existante, ou a été traité hors outil ; sinon
+  « Archiver » est grisé, avec le nombre de notices à valider et de documents à
+  reprendre (liens vers les filtres). Archivage groupé des lots entièrement
+  réglés. Suivi : colonne « Validés » de la page Lots (réglés / documents,
+  barre de progression) ; dans le lot, « n validée(s) · n à valider » sous
+  Terminés, valeurs « Notice à valider » et « Notice validée » du filtre Issue,
+  coche « ✓ validée » dans la colonne Issue. **Validation groupée** (« Valider
+  en lot », au nom du catalogueur choisi, `POST /api/v1/lots/{id}/validation`) :
+  valide les notices créées ou converties sans point de reprise ouvert, sans
+  alerte, sans valeur à vérifier, sans régénération en attente et sans erreur ;
+  les autres restent à valider une par une (bilan par motif). Le statut « à
+  valider » d'une règle du socle ou d'une variante ne bloque pas : il porte sur
+  la règle, pas sur le document. « Supprimer définitivement »
   n'est possible que pour un lot archivé (confirmation) : dossiers, versions
   de notice et images téléversées sont effacés ; les dossiers S3 du lot
   redeviennent « nouveaux » au balayage suivant.

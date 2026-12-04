@@ -31,7 +31,7 @@
         <label class="text-sm text-sourdine flex items-center gap-2">Catalogueur {{ selecteur_catalogueur(auteur, catalogueurs, "champ champ-sm w-44 rounded-full") }}</label>
         <button class="btn-principal">Enregistrer</button>
       </div>
-      <p class="text-xs text-sourdine">L'enregistrement vérifie que le schéma JSON reste lisible, archive la version précédente dans <span class="font-mono">config/prompts/archives/</span> et journalise la modification.</p>
+      <p class="text-xs text-sourdine">L'enregistrement vérifie que le schéma JSON reste lisible, archive la version précédente dans <span class="font-mono">projets/{{ projet.id }}/prompts/archives/</span> et journalise la modification.</p>
     </form>
     {% if journal %}
     <h3 class="mt-2 mb-1">Dernières modifications</h3>

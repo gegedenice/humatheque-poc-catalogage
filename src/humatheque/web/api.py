@@ -49,6 +49,16 @@ def archiver_lot(request: Request, lot_id: str, r: Archivage) -> Lot:
     return _app(request).archiver_lot(lot_id, r.archive)
 
 
+class ValidationLot(BaseModel):
+    auteur: str
+
+
+@routeur.post("/lots/{lot_id}/validation")
+def valider_notices_lot(request: Request, lot_id: str, r: ValidationLot) -> dict:
+    """Validation groupée : valide les notices du lot sans point à valider (décision du 04/12)."""
+    return _app(request).valider_notices_lot(lot_id, r.auteur).model_dump()
+
+
 @routeur.delete("/lots/{lot_id}")
 def supprimer_lot(request: Request, lot_id: str) -> dict:
     """Suppression définitive d'un lot archivé (dossiers, notices, images téléversées)."""

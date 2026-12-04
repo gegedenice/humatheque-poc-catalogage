@@ -414,6 +414,14 @@ def test_lot_filtres_recherche_et_nom(client, app):
 
 
 # ---------------------------------------------------------------- historique et archivage (30/11)
+def _tout_valider(app, lot_id):
+    """Notices du lot sans alerte, puis validation groupée (archivage : tout doit être réglé)."""
+    for ligne, d in app.store.dossiers_du_lot(lot_id):
+        d.alertes = []
+        app.store.enregistrer_dossier(d, ligne.lot_id, ligne.rang, ligne.etat)
+    return app.valider_notices_lot(lot_id, "Alice")
+
+
 @respx.mock
 def test_archiver_desarchiver_supprimer_lot(client, app):
     simuler()
@@ -425,6 +433,27 @@ def test_archiver_desarchiver_supprimer_lot(client, app):
     assert Path(image).is_file()
     with pytest.raises(ActionImpossible, match="archiver"):
         app.supprimer_lot(lot_id)
+    # Archivage seulement quand tout est réglé (décision du 04/12)
+    assert "Les archiver" not in html.unescape(client.get("/lots").text)
+    with pytest.raises(ActionImpossible, match="à valider"):
+        app.archiver_lot(lot_id)
+    page = html.unescape(client.get(lot).text)
+    assert "2 notice(s) à valider" in page and "Valider en lot" in page
+    # Validation groupée : une notice avec alerte reste à valider une par une
+    r = client.post(f"{lot}/valider-notices", data={"auteur": "Alice"})
+    assert r.status_code == 303 and "validees=0" in r.headers["location"]
+    assert "Laissées à valider une par une : 2 alerte" in html.unescape(client.get(r.headers["location"]).text)
+    for ligne, d in app.store.dossiers_du_lot(lot_id):
+        d.alertes = []
+        app.store.enregistrer_dossier(d, ligne.lot_id, ligne.rang, ligne.etat)
+    r = client.post(f"{lot}/valider-notices", data={"auteur": "Alice"})
+    assert "validees=2" in r.headers["location"]
+    v = app.vue_lot(lot_id)
+    assert v.indicateurs.validees == 2 and v.indicateurs.a_valider == 0 and all(l.validee for l in v.file)
+    assert [l.validee for l in app.vue_lot(lot_id, "validees").file] == [True, True]
+    assert app.vue_lot(lot_id, "a_valider").file == []
+    assert app.vue_notice(d.id).statut == "validée"
+    assert "2 / 2" in html.unescape(client.get("/lots").text)
     assert "Les archiver" in html.unescape(client.get("/lots").text)
     client.post(f"{lot}/archive", data={"archive": "1"})
     assert lot_id not in client.get("/lots").text and lot_id in client.get("/lots?etat=archives").text
@@ -493,6 +522,7 @@ def test_recherche_globale(client, app):
     # lots archivés : exclus par défaut
     simuler()
     lot2 = _televerser(client, n=2).headers["location"].rsplit("/", 1)[1]
+    _tout_valider(app, lot2)
     app.archiver_lot(lot2)
     assert len(app.rechercher("democratie")) == 2 and len(app.rechercher("democratie", archives=True)) == 4
 
