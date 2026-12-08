@@ -184,7 +184,9 @@ class Administration:
              "le": idref[1] if idref else None, "document": idref[2] if idref else None},
             {"service": f"Dewey ({self.services_projet()['dewey']['service']})",
              "demande": {"méthode": demande("dewey", "method"), "top_k": demande("dewey", "top_k"),
-                         "seuil": demande("dewey", "threshold")},
+                         "seuil": demande("dewey", "threshold"),
+                         **({"seuil de la tête": demande("dewey", "seuil_tete")}
+                            if demande("dewey", "method") == "hybride" else {})},
              "utilise": ({"méthode": dewey[0].get("method") or "-", "modèle": dewey[0].get("model") or "-"}
                          if dewey else None),
              "le": dewey[1] if dewey else None, "document": dewey[2] if dewey else None},
@@ -286,6 +288,15 @@ class Administration:
 
         return {n: p.get("libelle", n) for n, p in catalogue.profils().items()}
 
+    def profils_par_type(self: "Application") -> dict[str, dict[str, str]]:
+        """Profils d'appel regroupés par étape (modification : même étape seulement)."""
+        from humatheque.services import catalogue
+
+        sortie: dict[str, dict[str, str]] = {}
+        for n, p in catalogue.profils().items():
+            sortie.setdefault(p.get("type", ""), {})[n] = p.get("libelle", n)
+        return sortie
+
     def ajouter_service(self: "Application", nom: str, profil: str, url: str, cle_env: str,
                         seuil: float | None, auteur: str):
         """Nouvelle instance d'une API dont le profil d'appel est connu (décision du 08/12)."""
@@ -296,6 +307,19 @@ class Administration:
             raise ActionImpossible("Indiquez votre nom pour journaliser la modification.")
         try:
             return catalogue.ajouter(self.reglages, nom, profil, url, cle_env, seuil, auteur.strip())
+        except ValueError as e:
+            raise ActionImpossible(str(e)) from e
+
+    def modifier_service(self: "Application", nom: str, profil: str, url: str, cle_env: str,
+                         seuil: float | None, auteur: str):
+        """Modifie un service ajouté (ex. variable de clé oubliée) ; le nom reste."""
+        from humatheque.application import ActionImpossible
+        from humatheque.services import catalogue
+
+        if not auteur.strip():
+            raise ActionImpossible("Indiquez votre nom pour journaliser la modification.")
+        try:
+            return catalogue.modifier(self.reglages, nom, profil, url, cle_env, seuil, auteur.strip())
         except ValueError as e:
             raise ActionImpossible(str(e)) from e
 

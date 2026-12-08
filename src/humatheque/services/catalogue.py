@@ -39,6 +39,8 @@ class ServiceDeclare(BaseModel):
     livre: bool = Field(False, description="service livré (config/services.yaml), non supprimable")
     ajoute_par: str | None = None
     ajoute_le: datetime | None = None
+    modifie_par: str | None = None
+    modifie_le: datetime | None = None
 
 
 class ServiceResolu(BaseModel):
@@ -133,14 +135,7 @@ def resoudre(r: Reglages, nom: str, url_projet: str = "") -> ServiceResolu:
                          url=(url_projet or s.url).rstrip("/"), cle=cle, delai=delai, seuil=s.seuil)
 
 
-def ajouter(r: Reglages, nom: str, profil: str, url: str, cle_env: str, seuil: float | None,
-            auteur: str) -> ServiceDeclare:
-    """Nouveau service (nouvelle instance d'une API dont le profil est connu)."""
-    nom, url, cle_env = nom.strip().lower(), url.strip().rstrip("/"), cle_env.strip()
-    if not NOM_SERVICE.match(nom):
-        raise ValueError("nom du service : minuscules, chiffres et tirets (ex. dewey-encoder)")
-    if any(s.nom == nom for s in catalogue(r)):
-        raise ValueError(f"le service {nom} existe déjà")
+def _valider(profil: str, url: str, cle_env: str, seuil: float | None) -> None:
     if profil not in profils():
         raise ValueError(f"profil d'appel inconnu : {profil}")
     if not url.startswith(("http://", "https://")):
@@ -149,10 +144,40 @@ def ajouter(r: Reglages, nom: str, profil: str, url: str, cle_env: str, seuil: f
         raise ValueError("variable de clé : nom en majuscules finissant par _API_KEY (ex. DEWEY_ENCODER_API_KEY)")
     if seuil is not None and not 0 <= seuil <= 1:
         raise ValueError("seuil : entre 0 et 1")
+
+
+def ajouter(r: Reglages, nom: str, profil: str, url: str, cle_env: str, seuil: float | None,
+            auteur: str) -> ServiceDeclare:
+    """Nouveau service (nouvelle instance d'une API dont le profil est connu)."""
+    nom, url, cle_env = nom.strip().lower(), url.strip().rstrip("/"), cle_env.strip()
+    if not NOM_SERVICE.match(nom):
+        raise ValueError("nom du service : minuscules, chiffres et tirets (ex. dewey-encoder)")
+    if any(s.nom == nom for s in catalogue(r)):
+        raise ValueError(f"le service {nom} existe déjà")
+    _valider(profil, url, cle_env, seuil)
     s = ServiceDeclare(nom=nom, profil=profil, url=url, cle_env=cle_env, seuil=seuil, ajoute_par=auteur,
                        ajoute_le=datetime.now(UTC))
     _ecrire(r, [*services_ajoutes(r), s])
     return s
+
+
+def modifier(r: Reglages, nom: str, profil: str, url: str, cle_env: str, seuil: float | None,
+             auteur: str) -> ServiceDeclare:
+    """Modifie un service ajouté (adresse, variable de clé, seuil, profil du même type).
+    Le nom ne change pas : c'est lui que les projets ont choisi. Un service livré se
+    règle dans .env."""
+    ajoutes = services_ajoutes(r)
+    ancien = next((s for s in ajoutes if s.nom == nom), None)
+    if ancien is None:
+        raise ValueError(f"{nom} : service livré (réglé dans .env) ou inconnu")
+    url, cle_env = url.strip().rstrip("/"), cle_env.strip()
+    _valider(profil, url, cle_env, seuil)
+    if type_du_profil(profil) != type_du_profil(ancien.profil):
+        raise ValueError(f"profil d'appel : même étape attendue ({TYPES.get(type_du_profil(ancien.profil))})")
+    nouveau = ancien.model_copy(update={"profil": profil, "url": url, "cle_env": cle_env, "seuil": seuil,
+                                        "modifie_par": auteur, "modifie_le": datetime.now(UTC)})
+    _ecrire(r, [nouveau if s.nom == nom else s for s in ajoutes])
+    return nouveau
 
 
 def retirer(r: Reglages, nom: str) -> None:

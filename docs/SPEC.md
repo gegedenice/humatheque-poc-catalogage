@@ -311,7 +311,14 @@ dans le dossier :
    (plongements ; payload repris du POC, texte « titre sous-titre discipline »,
    méthode `albert` par défaut, décision du 04/11) ou **dewey-encoder**
    (modèle affiné `Geraldine/dewey-classifier-lfm2-5-encoder-350m`, décision du
-   08/12 ; méthode `knn` par défaut, `head` au choix). Même route et même
+   08/12 ; méthode `knn` par défaut, `head` ou `hybride` au choix). Le mode
+   **hybride** est fait par le client (le service ne connaît que `head` et
+   `knn`) : appel `head`, puis `knn` en repli si la tête est peu sûre (aucune
+   classe, ou 1re classe sous le « seuil de confiance de la tête »,
+   `seuil_tete`, 0,5 par défaut, réglable dans les paramètres avancés quand le
+   projet utilise dewey-encoder, jamais envoyé au service) ; les deux appels
+   sont tracés, l'onglet Services dit si la tête a été retenue ou s'il y a eu
+   repli. Même route et même
    réponse (`results[0].classes[]` : dewey, label, score) ; le **profil
    d'appel** (`config/services.yaml`) dit quoi envoyer : pour dewey-encoder,
    l'objet `{discipline, title, abstract}` (format d'entraînement
@@ -830,7 +837,10 @@ défaut sur la version générée.
   (l'étape qu'il sert, donc le client) et sa configuration : une nouvelle
   instance d'une API connue s'ajoute dans l'interface ; une API au contrat
   différent (ex. idref-resolver) demande un profil, voire un client. Un
-  service ajouté se retire s'il n'est utilisé par aucun projet.
+  service ajouté se modifie (« Modifier » : profil d'appel de la même étape,
+  adresse, variable de clé, seuil ; le nom reste, c'est lui que les projets
+  ont choisi ; API `PUT /api/v1/admin/services/{nom}`) et se retire s'il
+  n'est utilisé par aucun projet. Un service livré se règle dans `.env`.
 - **Buckets S3 du projet** (décision du 04/12) : l'administration liste les
   buckets du serveur MinIO de `.env` (mêmes accès) ; on y choisit les buckets
   du projet, un préfixe par bucket et le bucket affiché par défaut. Le

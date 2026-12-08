@@ -323,6 +323,14 @@ class NouveauService(BaseModel):
     seuil: float | None = None
 
 
+class ServiceModifie(BaseModel):
+    profil: str
+    url: str
+    auteur: str
+    cle_env: str = ""
+    seuil: float | None = None
+
+
 class ServicesProjet(BaseModel):
     """Par type (alma, sudoc, idref, dewey) : {service, actif, url}."""
     services: dict[str, dict[str, Any]]
@@ -339,6 +347,12 @@ def services_declares(request: Request) -> dict:
 @routeur.post("/admin/services")
 def ajouter_service(request: Request, s: NouveauService) -> dict:
     return _app(request).ajouter_service(s.nom, s.profil, s.url, s.cle_env, s.seuil, s.auteur).model_dump(mode="json")
+
+
+@routeur.put("/admin/services/{nom}")
+def modifier_service(request: Request, nom: str, s: ServiceModifie) -> dict:
+    """Modifie un service ajouté (le nom reste : c'est lui que les projets ont choisi)."""
+    return _app(request).modifier_service(nom, s.profil, s.url, s.cle_env, s.seuil, s.auteur).model_dump(mode="json")
 
 
 @routeur.delete("/admin/services/{nom}")
