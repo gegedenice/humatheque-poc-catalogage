@@ -61,16 +61,27 @@ class Services:
     idref: ClientService
     dewey: ClientService
     seuil_dewey: float | None = None
+    # Profil du service Dewey choisi (décision du 08/12) : clé de config/services.yaml
+    # (`dewey` = dewey-classifier, `dewey_encoder` = dewey-encoder)
+    config_dewey: str = "dewey"
     depot: Any = None  # ingestion.Depot : lit les images s3:// (None : stockage non configuré)
     dossier_prompts: Any = None  # prompts du projet (None : projet par défaut)
     inactifs: set[str] = field(default_factory=set)  # services désactivés pour le projet (04/12)
     # Réglages du lot (« Paramètres avancés ») : {service: {paramètre: valeur}}
     reglages_lot: dict[str, dict[str, Any]] = field(default_factory=dict)
 
+    def config_service(self, service: str) -> str:
+        """Clé de config/services.yaml d'un service (le profil choisi pour Dewey)."""
+        return self.config_dewey if service == "dewey" else service
+
     def parametres(self, service: str) -> dict[str, Any]:
-        """Paramètres de requête : config/services.yaml, puis réglages du lot."""
-        p = {**(charger_yaml("services")[service].get("parametres") or {}), **self.reglages_lot.get(service, {})}
-        return p
+        """Paramètres de requête : config/services.yaml (profil du service), puis réglages
+        du lot. Un réglage hors des valeurs permises du profil (méthode `albert` d'un lot
+        créé avant de passer à dewey-encoder) est ignoré : le défaut du profil s'applique."""
+        cfg = charger_yaml("services")[self.config_service(service)]
+        choix = cfg.get("choix") or {}
+        lot = {k: v for k, v in self.reglages_lot.get(service, {}).items() if k not in choix or v in choix[k]}
+        return {**(cfg.get("parametres") or {}), **lot}
 
     def lire_s3(self, u: str) -> bytes:
         from humatheque.ingestion import cle_depuis_uri
@@ -406,9 +417,9 @@ class Workflow:
 
     def _etape_dewey(self, d: Dossier) -> Suite:
         res = self._appel(d, "dewey", classer, self.services.dewey, d.metadonnees, self.services.seuil_dewey,
-                          self.services.parametres("dewey"))
+                          self.services.parametres("dewey"), self.services.config_dewey)
         d.dewey = res
-        r = self._issue(d, "dewey", self._valeurs(d, status=res.statut))
+        r = self._issue(d, "dewey", self._valeurs(d, status=res.statut, ood=res.valeur_ood))
         return self._appliquer(d, r, "classe Dewey", [c.model_dump() for c in res.classes]) or Suite()
 
     def _etape_generation(self, d: Dossier) -> Suite:
@@ -446,31 +457,38 @@ SERVICE_ETAPE = {"alma": "alma", "sudoc": "sudoc", "idref_personnes": "idref", "
 
 
 def services_depuis_reglages(regles: Regles, fournisseur_vlm: str | None = None,
-                             config: dict[str, dict[str, Any]] | None = None) -> Services:
-    """Services réels configurés par `.env` ; `config` (services du projet) : adresse propre
-    et service activé ou non (un service désactivé n'est pas construit)."""
+                             config: dict[str, dict[str, Any]] | None = None,
+                             r: "Reglages | None" = None) -> Services:
+    """Services réels du projet. `config` (services du projet, décision du 04/12 puis
+    du 08/12) : par type, service déclaré choisi, adresse propre et activation ; un
+    service désactivé n'est pas construit. Sans choix : services livrés (.env)."""
     from humatheque.extraction.fournisseurs import fournisseur
     from humatheque.ingestion import depot_depuis_reglages
+    from humatheque.services import catalogue
 
-    r = reglages()
+    r = r or reglages()  # réglages de l'application (services ajoutés : data/services.json de sa racine)
     config = config or {}
     inactifs = {c for c, v in config.items() if not v.get("actif", True)}
+    resolus = {code: catalogue.resoudre(r, (config.get(code) or {}).get("service")
+                                        or catalogue.service_par_defaut(r, code),
+                                        (config.get(code) or {}).get("url") or "")
+               for code in catalogue.TYPES}
 
-    def client(code: str, nom: str, url: str, cle: str, delai: float):
+    def client(code: str):
         if code in inactifs:
             return None
-        return ClientService(nom, (config.get(code) or {}).get("url") or url, cle, delai)
+        s = resolus[code]
+        return ClientService(s.nom, s.url, s.cle, s.delai)
 
     return Services(
         regles=regles,
         vlm=fournisseur(fournisseur_vlm or r.vlm_fournisseur, r),
-        alma=client("alma", "alma-checker", r.alma_checker_api_url, r.alma_api_key.get_secret_value(), r.http_timeout),
-        sudoc=client("sudoc", "sudoc-checker", r.sudoc_checker_api_url, "", r.http_timeout),
-        idref=client("idref", "idref-linker", r.idref_qualinka_api_url, r.idref_qualinka_api_key.get_secret_value(),
-                     r.idref_timeout),
-        dewey=client("dewey", "dewey-classifier", r.dewey_classification_api_url,
-                     r.classification_api_key.get_secret_value(), r.http_timeout),
-        seuil_dewey=r.dewey_seuil,
+        alma=client("alma"),
+        sudoc=client("sudoc"),
+        idref=client("idref"),
+        dewey=client("dewey"),
+        seuil_dewey=resolus["dewey"].seuil,
+        config_dewey=resolus["dewey"].config,
         depot=depot_depuis_reglages(r),
         inactifs=inactifs,
     )

@@ -175,12 +175,17 @@ etapes:
       motif: statut IdRef non prévu
   dewey:
     libelle: Dewey
-    source: dewey-classifier (première classe ; aucune vérification)
+    source: service Dewey du projet, dewey-classifier ou dewey-encoder (première classe ; ood
+      renvoyé par dewey-encoder seulement, absent sinon)
     variables:
       status:
       - au_dessus_seuil
       - sous_seuil
       - aucune_classe
+      ood:
+      - 'true'
+      - 'false'
+      - absent
     sinon:
       resultat: poursuite
   creation:

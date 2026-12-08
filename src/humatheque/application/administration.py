@@ -77,12 +77,10 @@ class Sante(BaseModel):
     detail: str = ""
 
 
-# Services d'un projet (décision du 04/12) : activé ou non, adresse propre (vide : celle de
-# .env). Les clés restent dans .env. Un service désactivé fait ignorer ses étapes.
-SERVICES_PROJET = [("alma", "alma-checker", "alma_checker_api_url"),
-                   ("sudoc", "sudoc-checker", "sudoc_checker_api_url"),
-                   ("idref", "idref-linker", "idref_qualinka_api_url"),
-                   ("dewey", "dewey-classifier", "dewey_classification_api_url")]
+# Services d'un projet (décisions du 04/12 et du 08/12) : pour chaque type (étape), le
+# service déclaré choisi, activé ou non, adresse propre (vide : celle du service). Les clés
+# restent dans .env. Un service désactivé fait ignorer ses étapes.
+from humatheque.services.catalogue import TYPES as TYPES_SERVICES  # noqa: E402
 
 
 class Administration:
@@ -156,13 +154,16 @@ class Administration:
         """Inférence des services IdRef et Dewey (décision du 30/11) : ce qui est demandé
         (config/services.yaml, puis réglages de l'administration) et ce que le service dit
         avoir utilisé lors du dernier appel (champs `similarity` d'idref-linker,
-        `method` / `model` de dewey-classifier), avec le dossier et la date."""
+        `method` / `model` du service Dewey), avec le dossier et la date."""
         from humatheque.config import charger_yaml
 
         cfg, admin = charger_yaml("services"), self.reglages_admin().reglages_services
 
         def demande(service: str, cle: str) -> Any:
-            return admin.get(service, {}).get(cle, (cfg.get(service) or {}).get("parametres", {}).get(cle))
+            conf = cfg.get(self.config_dewey() if service == "dewey" else service) or {}
+            permis = (conf.get("choix") or {}).get(cle)
+            choisi = admin.get(service, {}).get(cle)
+            return choisi if choisi is not None and (not permis or choisi in permis) else conf.get("parametres", {}).get(cle)
 
         vu: dict[str, tuple[dict, Any, str]] = {}
         for lot in self.store.lots(10, archives=None):
@@ -181,7 +182,7 @@ class Administration:
              "demande": {"modèle d'embeddings": demande("idref_personne", "embedding_model") or "aucun (lexical)"},
              "utilise": ({"similarité": sim.get("type") or "-", "modèle": sim.get("model") or "aucun"} if idref else None),
              "le": idref[1] if idref else None, "document": idref[2] if idref else None},
-            {"service": "Dewey (dewey-classifier)",
+            {"service": f"Dewey ({self.services_projet()['dewey']['service']})",
              "demande": {"méthode": demande("dewey", "method"), "top_k": demande("dewey", "top_k"),
                          "seuil": demande("dewey", "threshold")},
              "utilise": ({"méthode": dewey[0].get("method") or "-", "modèle": dewey[0].get("model") or "-"}
@@ -223,30 +224,125 @@ class Administration:
 
     # -------------------------------------------------------------- services du projet
     def services_projet(self: "Application") -> dict[str, dict[str, Any]]:
+        """Par type : service choisi (défaut : le service livré), activation, adresses."""
+        from humatheque.services import catalogue
+
         enregistre = self.store.reglage_admin("services")
         choix = enregistre[0] if enregistre else {}
+        declares = {x.nom: x for x in catalogue.catalogue(self.reglages)}
         sortie = {}
-        for code, nom, attribut in SERVICES_PROJET:
+        for code, libelle in TYPES_SERVICES.items():
             c = choix.get(code) or {}
-            defaut = getattr(self.reglages, attribut) or ""
-            sortie[code] = {"nom": nom, "actif": c.get("actif", True), "url": c.get("url") or "",
-                            "url_defaut": defaut, "url_effective": c.get("url") or defaut}
+            nom = c.get("service") if c.get("service") in declares else catalogue.service_par_defaut(self.reglages, code)
+            defaut = declares[nom].url
+            sortie[code] = {"type": libelle, "service": nom, "nom": nom, "actif": c.get("actif", True),
+                            "url": c.get("url") or "", "url_defaut": defaut, "url_effective": c.get("url") or defaut,
+                            "possibles": [x.nom for x in declares.values()
+                                          if catalogue.type_du_profil(x.profil) == code]}
         return sortie
+
+    def config_services_projet(self: "Application") -> dict[str, dict[str, Any]]:
+        """Ce que la fabrique des services lit : service choisi, adresse propre, activation."""
+        return {c: {"actif": v["actif"], "url": v["url"], "service": v["service"]}
+                for c, v in self.services_projet().items()}
 
     def enregistrer_services_projet(self: "Application", valeurs: dict[str, dict[str, Any]], auteur: str):
         from humatheque.application import ActionImpossible
 
         if not auteur.strip():
             raise ActionImpossible("Indiquez votre nom pour journaliser la modification.")
+        actuels = self.services_projet()
         propres = {}
-        for code, nom, _ in SERVICES_PROJET:
+        for code in TYPES_SERVICES:
             v = valeurs.get(code) or {}
+            service = (v.get("service") or actuels[code]["service"]).strip()
+            if service not in actuels[code]["possibles"]:
+                raise ActionImpossible(f"{TYPES_SERVICES[code]} : service « {service} » inconnu ou d'un autre type")
             url = (v.get("url") or "").strip().rstrip("/")
             if url and not url.startswith(("http://", "https://")):
-                raise ActionImpossible(f"{nom} : adresse http(s):// attendue")
-            propres[code] = {"actif": bool(v.get("actif")), "url": url}
+                raise ActionImpossible(f"{service} : adresse http(s):// attendue")
+            # adresse propre au projet : seulement pour le service auquel elle a été saisie
+            if service != actuels[code]["service"] and url == actuels[code]["url"]:
+                url = ""
+            propres[code] = {"actif": bool(v.get("actif")), "url": url, "service": service}
         self.store.ecrire_reglage_admin("services", propres, auteur.strip())
         return self.services_projet()
+
+    # -------------------------------------------------------------- services déclarés (08/12)
+    def services_declares(self: "Application") -> list[dict[str, Any]]:
+        """Services livrés et ajoutés (communs aux projets), avec les projets qui les utilisent."""
+        from humatheque.services import catalogue
+
+        utilises = {v["service"] for v in self.services_projet().values()}
+        profils = catalogue.profils()
+        return [{**x.model_dump(), "type": catalogue.type_du_profil(x.profil),
+                 "libelle_profil": (profils.get(x.profil) or {}).get("libelle", x.profil),
+                 "cle_configuree": bool(catalogue.valeur_env(x.cle_env)) if x.cle_env and not x.livre else None,
+                 "utilise": x.nom in utilises}
+                for x in catalogue.catalogue(self.reglages)]
+
+    def profils_services(self: "Application") -> dict[str, str]:
+        from humatheque.services import catalogue
+
+        return {n: p.get("libelle", n) for n, p in catalogue.profils().items()}
+
+    def ajouter_service(self: "Application", nom: str, profil: str, url: str, cle_env: str,
+                        seuil: float | None, auteur: str):
+        """Nouvelle instance d'une API dont le profil d'appel est connu (décision du 08/12)."""
+        from humatheque.application import ActionImpossible
+        from humatheque.services import catalogue
+
+        if not auteur.strip():
+            raise ActionImpossible("Indiquez votre nom pour journaliser la modification.")
+        try:
+            return catalogue.ajouter(self.reglages, nom, profil, url, cle_env, seuil, auteur.strip())
+        except ValueError as e:
+            raise ActionImpossible(str(e)) from e
+
+    def retirer_service(self: "Application", nom: str) -> None:
+        """Retire un service ajouté qu'aucun projet n'utilise."""
+        from humatheque.application import ActionImpossible
+        from humatheque.services import catalogue
+
+        projets = [p for p in self._projets_utilisant(nom)]
+        if projets:
+            raise ActionImpossible(f"{nom} est utilisé par : {', '.join(projets)} ; choisir d'abord un autre service")
+        try:
+            catalogue.retirer(self.reglages, nom)
+        except ValueError as e:
+            raise ActionImpossible(str(e)) from e
+
+    def _projets_utilisant(self: "Application", nom: str) -> list[str]:
+        """Projets (tous, la liste des services est commune) dont un type utilise ce service."""
+        import json
+        import sqlite3
+
+        sortie = []
+        racine = self.reglages.racine / "data" / "projets"
+        bases = sorted(racine.glob("*/humatheque.db")) if racine.is_dir() else []
+        if not bases:  # instance sans projets (tests) : la base de cette application
+            return [self.reglages.projet or "ce projet"] if nom in {v["service"] for v in self.services_projet().values()} else []
+        for base in bases:
+            try:
+                with sqlite3.connect(base) as c:
+                    r = c.execute("SELECT valeur FROM reglages_admin WHERE cle = 'services'").fetchone()
+            except sqlite3.Error:
+                continue
+            choix = json.loads(r[0]) if r else {}
+            if any((v or {}).get("service") == nom for v in choix.values()):
+                sortie.append(base.parent.name)
+        return sortie
+
+    def tester_service(self: "Application", url: str) -> Sante:
+        """Avant l'ajout : /health et /openapi.json de l'adresse saisie."""
+        def appel():
+            base = url.strip().rstrip("/")
+            h = httpx.get(f"{base}/health", timeout=10)
+            o = httpx.get(f"{base}/openapi.json", timeout=10)
+            titre = o.json().get("info", {}).get("title", "") if o.status_code == 200 else ""
+            routes = ", ".join(sorted(o.json().get("paths", {}))) if o.status_code == 200 else ""
+            return h.status_code == 200, f"health HTTP {h.status_code} · {titre or 'OpenAPI illisible'} · routes : {routes or '-'}"
+        return self._mesurer("test", url, appel)
 
     # -------------------------------------------------------------- santé
     def sante(self: "Application") -> list[Sante]:
@@ -254,7 +350,7 @@ class Administration:
         controles = []
         for s in self.services_projet().values():
             if s["actif"]:
-                controles.append(self._sante_service(s["nom"], s["url_effective"]))
+                controles.append(self._sante_service(s["nom"], s["url_effective"]))  # service choisi
             else:
                 controles.append(lambda s=s: Sante(composant=s["nom"], detail="désactivé pour ce projet"))
         controles += [self._sante_vlm, self._sante_s3, self._sante_spec]

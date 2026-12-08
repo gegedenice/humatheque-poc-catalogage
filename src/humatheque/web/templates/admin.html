@@ -115,22 +115,75 @@
   </div>
 </form>
 
-{# Services du projet (décision du 04/12) : activé ou non, adresse propre (clés dans .env) #}
+{# Services du projet (décisions du 04/12 et du 08/12) : par étape, le service déclaré
+   choisi, activé ou non, adresse propre (clés dans .env) #}
 <section class="carte mt-6 flex flex-col gap-3" id="services-projet">
   <div><h2 class="mb-1">Services du projet</h2>
-    <p class="text-[13px] text-sourdine">Un service désactivé n'est pas appelé : ses étapes sont ignorées (ex. Dewey hors des thèses). Une adresse vide reprend celle de <span class="font-mono">.env</span> ; les clés restent dans <span class="font-mono">.env</span>. Les seuils se règlent dans « Paramètres avancés » ci-dessus. Un autre service à l'interface différente (ex. idref-resolver) demande un client dédié.</p></div>
+    <p class="text-[13px] text-sourdine">Pour chaque étape, le service appelé (déclaré ci-dessous) ; passer de l'un à l'autre ne demande aucune modification du code. Un service désactivé n'est pas appelé : ses étapes sont ignorées (ex. Dewey hors des thèses). Une adresse vide reprend celle du service ; les clés restent dans <span class="font-mono">.env</span>. Les méthodes et seuils se règlent dans « Paramètres avancés » ci-dessus (ceux du service choisi).</p></div>
   <form method="post" action="/admin/services-projet" class="flex flex-col gap-2">
-    <div class="grid grid-cols-[auto_minmax(0,auto)_minmax(0,1fr)] sm:grid-cols-[auto_minmax(9rem,auto)_minmax(14rem,1fr)] gap-x-3 gap-y-2 items-center max-w-4xl">
-      <span class="etiquette mb-0">Actif</span><span class="etiquette mb-0">Service</span><span class="etiquette mb-0">Adresse (vide : .env)</span>
+    <div class="grid grid-cols-[auto_minmax(0,1fr)] md:grid-cols-[auto_minmax(9rem,auto)_minmax(11rem,auto)_minmax(14rem,1fr)] gap-x-3 gap-y-2 items-center max-w-5xl">
+      <span class="etiquette mb-0">Actif</span><span class="etiquette mb-0">Étape</span>
+      <span class="etiquette mb-0 hidden md:block">Service</span><span class="etiquette mb-0 hidden md:block">Adresse (vide : celle du service)</span>
       {% for code, s in services_projet.items() %}
-      <input type="checkbox" class="accent-primaire" name="actif.{{ code }}" value="1" {% if s.actif %}checked{% endif %} aria-label="Activer {{ s.nom }}">
-      <span class="font-mono text-sm {% if not s.actif %}text-sourdine line-through{% endif %}">{{ s.nom }}</span>
-      <input class="champ champ-sm font-mono text-xs" name="url.{{ code }}" value="{{ s.url }}" placeholder="{{ s.url_defaut or 'non configurée dans .env' }}" aria-label="Adresse de {{ s.nom }}">
+      <input type="checkbox" class="accent-primaire" name="actif.{{ code }}" value="1" {% if s.actif %}checked{% endif %} aria-label="Activer {{ s.type }}">
+      <span class="text-sm {% if not s.actif %}text-sourdine line-through{% endif %}">{{ s.type }}</span>
+      <select class="champ champ-sm font-mono text-xs col-start-2 md:col-start-auto" name="service.{{ code }}" aria-label="Service pour {{ s.type }}">
+        {% for n in s.possibles %}<option value="{{ n }}" {% if n == s.service %}selected{% endif %}>{{ n }}</option>{% endfor %}
+      </select>
+      <input class="champ champ-sm font-mono text-xs col-start-2 md:col-start-auto mb-2 md:mb-0" name="url.{{ code }}" value="{{ s.url }}" placeholder="{{ s.url_defaut or 'adresse non configurée' }}" aria-label="Adresse de {{ s.service }}">
       {% endfor %}
     </div>
     <div class="flex flex-wrap items-center gap-3">
       <label class="text-sm text-sourdine flex items-center gap-2">Catalogueur {{ selecteur_catalogueur(auteur, catalogueurs, "champ champ-sm w-44 rounded-full") }}</label>
       <button class="btn-principal btn-sm">Enregistrer les services</button>
+    </div>
+  </form>
+</section>
+
+{# Services déclarés (décision du 08/12) : communs à tous les projets ; un service livré
+   (.env) ou ajouté ici, nouvelle instance d'une API dont le profil d'appel est connu #}
+<section class="carte mt-6 flex flex-col gap-3" id="services-declares">
+  <div><h2 class="mb-1">Services déclarés</h2>
+    <p class="text-[13px] text-sourdine">Communs à tous les projets. Le profil d'appel dit quelle étape le service sert et comment l'appeler (texte envoyé, méthodes). Une API au contrat différent demande un nouveau profil dans <span class="font-mono">config/services.yaml</span>. Aucune clé ne se saisit ici : indiquez le nom de la variable de <span class="font-mono">.env</span> qui la porte.</p></div>
+  <div class="defilant"><table class="tableau min-w-[720px]">
+    <thead><tr><th>Service</th><th>Profil d'appel</th><th>Adresse</th><th>Clé</th><th>Seuil 1re classe</th><th><span class="sr-only">Action</span></th></tr></thead>
+    <tbody>
+    {% for x in services_declares %}
+      <tr><td><span class="font-mono font-semibold">{{ x.nom }}</span>
+            {% if x.livre %}<span class="puce bg-rail text-sourdine ml-1">livré</span>{% endif %}
+            {% if x.utilise %}<span class="puce bg-primaire-clair text-primaire-fonce ml-1">utilisé</span>{% endif %}
+            {% if x.ajoute_par %}<span class="block text-xs text-sourdine">ajouté par {{ x.ajoute_par }}{% if x.ajoute_le %} le {{ x.ajoute_le | date }}{% endif %}</span>{% endif %}</td>
+        <td class="text-sm">{{ x.libelle_profil }}</td>
+        <td class="font-mono text-xs break-all">{{ x.url or "non configurée" }}</td>
+        <td class="font-mono text-xs">{% if x.cle_env %}{{ x.cle_env }}{% if x.cle_configuree is false %} <span class="text-decision-fonce">(absente de .env)</span>{% endif %}{% else %}<span class="text-sourdine">aucune</span>{% endif %}</td>
+        <td class="font-mono text-xs">{{ x.seuil if x.seuil is not none else ("-" if x.type == "dewey" else "") }}</td>
+        <td class="text-right">{% if not x.livre %}
+          <form method="post" action="/admin/services/retirer" onsubmit="return confirm('Retirer le service {{ x.nom }} ?')">
+            <input type="hidden" name="nom" value="{{ x.nom }}">
+            <button class="btn-discret btn-sm text-sortie" {% if x.utilise %}disabled title="utilisé par un projet"{% endif %}>Retirer</button></form>
+        {% endif %}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  <form method="post" action="/admin/services" class="sous-carte flex flex-col gap-3">
+    <h3>Ajouter un service</h3>
+    <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+      <label class="block"><span class="etiquette">Nom</span>
+        <input class="champ champ-sm font-mono" name="nom" required pattern="[a-z0-9][a-z0-9\-]{1,60}" placeholder="dewey-encoder" title="minuscules, chiffres et tirets"></label>
+      <label class="block"><span class="etiquette">Profil d'appel</span>
+        <select class="champ champ-sm" name="profil">{% for n, l in profils_services.items() %}<option value="{{ n }}">{{ l }}</option>{% endfor %}</select></label>
+      <label class="block lg:col-span-2"><span class="etiquette">Adresse</span>
+        <input class="champ champ-sm font-mono text-xs" id="nouveau-service-url" name="url" required type="url" placeholder="https://dewey-encoder.exemple.org"></label>
+      <label class="block"><span class="etiquette">Variable de clé (.env)</span>
+        <input class="champ champ-sm font-mono text-xs" name="cle_env" pattern="[A-Z][A-Z0-9_]*_API_KEY" placeholder="facultatif : X_API_KEY"></label>
+      <label class="block"><span class="etiquette">Seuil 1re classe (Dewey)</span>
+        <input class="champ champ-sm" name="seuil" type="number" min="0" max="1" step="0.01" placeholder="vide : non fixé"></label>
+    </div>
+    <div id="test-service" class="text-sm"></div>
+    <div class="flex flex-wrap items-center gap-3 justify-end">
+      <button type="button" class="btn btn-sm" hx-post="/admin/services/tester" hx-include="#nouveau-service-url" hx-target="#test-service">Tester l'adresse</button>
+      <label class="text-sm text-sourdine flex items-center gap-2">Catalogueur {{ selecteur_catalogueur(auteur, catalogueurs, "champ champ-sm w-44 rounded-full") }}</label>
+      <button class="btn-principal btn-sm">Ajouter</button>
     </div>
   </form>
 </section>

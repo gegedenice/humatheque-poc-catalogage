@@ -551,6 +551,7 @@ def administration(request: Request):
     a = _app(request)
     return _rendre(request, "admin.html", reglages=a.reglages_admin(), reglables=a.reglables(),
                    inference=a.inference_services(), services_projet=a.services_projet(),
+                   services_declares=a.services_declares(), profils_services=a.profils_services(),
                    buckets_projet=a.buckets_projet(), bucket_affiche=a.bucket_affiche(),
                    buckets_accessibles=a.buckets_accessibles(),
                    fournisseurs=a.accueil().fournisseurs, vlm=a.fournisseurs_vlm(), etat=_plan(request).etat(),
@@ -646,15 +647,50 @@ def sante(request: Request):
 
 @routeur.post("/admin/services-projet")
 async def services_projet(request: Request):
-    """Services du projet : actif.<code> (case), url.<code> (vide : adresse de .env)."""
-    from humatheque.application.administration import SERVICES_PROJET
+    """Services du projet : actif.<code> (case), service.<code> (service déclaré),
+    url.<code> (vide : adresse du service)."""
+    from humatheque.application.administration import TYPES_SERVICES
 
     f = await request.form()
-    valeurs = {code: {"actif": f.get(f"actif.{code}") == "1", "url": str(f.get(f"url.{code}") or "")}
-               for code, _, _ in SERVICES_PROJET}
+    valeurs = {code: {"actif": f.get(f"actif.{code}") == "1", "url": str(f.get(f"url.{code}") or ""),
+                      "service": str(f.get(f"service.{code}") or "")}
+               for code in TYPES_SERVICES}
     auteur = _auteur(str(f.get("auteur") or ""))
     _app(request).enregistrer_services_projet(valeurs, auteur)
     return _rediriger("/admin#services-projet", auteur)
+
+
+@routeur.post("/admin/services")
+def services_ajout(request: Request, nom: Annotated[str, Form()], profil: Annotated[str, Form()],
+                   url: Annotated[str, Form()], auteur: Annotated[str, Form()] = "",
+                   cle_env: Annotated[str, Form()] = "", seuil: Annotated[str, Form()] = ""):
+    """Nouveau service déclaré (décision du 08/12), commun à tous les projets."""
+    auteur = _auteur(auteur)
+    try:
+        valeur = float(seuil.replace(",", ".")) if seuil.strip() else None
+    except ValueError as e:
+        raise ActionImpossible(f"seuil : nombre attendu, « {seuil} » reçu") from e
+    _app(request).ajouter_service(nom, profil, url, cle_env, valeur, auteur)
+    return _rediriger("/admin#services-declares", auteur)
+
+
+@routeur.post("/admin/services/retirer")
+def services_retrait(request: Request, nom: Annotated[str, Form()]):
+    _app(request).retirer_service(nom)
+    return _rediriger("/admin#services-declares")
+
+
+@routeur.post("/admin/services/tester")
+def services_test(request: Request, url: Annotated[str, Form()] = ""):
+    """Contrôle d'une adresse avant l'ajout : /health et /openapi.json (fragment HTMX)."""
+    if not url.strip().startswith(("http://", "https://")):
+        return HTMLResponse('<p class="text-decision-fonce">Saisissez une adresse http(s):// à tester.</p>')
+    s = _app(request).tester_service(url)
+    from html import escape
+
+    couleur = "text-auto-fonce" if s.ok else "text-sortie-fonce"
+    return HTMLResponse(f'<p class="{couleur}">{"✓" if s.ok else "✗"} {escape(s.detail)}'
+                        f'{f" · {s.duree} s" if s.duree is not None else ""}</p>')
 
 
 @routeur.post("/admin/buckets")

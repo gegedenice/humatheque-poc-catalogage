@@ -210,7 +210,7 @@ class Application(Administration, AdministrationRegles, Studio, Prompts, Catalog
         self.reglages = reglages or reglages_par_defaut()
         self.store = store or Store(self.reglages.dossier_data / "humatheque.db")
         self.fabrique = fabrique or (lambda regles, fournisseur: services_depuis_reglages(
-            regles, fournisseur, {c: {"actif": v["actif"], "url": v["url"]} for c, v in self.services_projet().items()}))
+            regles, fournisseur, self.config_services_projet(), self.reglages))
         self.executeur = executeur or ThreadPoolExecutor(max_workers=self.reglages.max_workers)
         self._verrou = threading.Lock()
         # depot=True : stockage S3 d'après MINIO_* (None s'il n'est pas configuré)
@@ -242,17 +242,33 @@ class Application(Administration, AdministrationRegles, Studio, Prompts, Catalog
                        lots=[self._resume(l) for l in self.store.lots(10)], reglables=self.reglables())
 
     # ============================================================ paramètres avancés (SPEC §3)
-    @staticmethod
-    def reglables_config() -> list[Reglable]:
-        """Paramètres réglables et défauts de config/services.yaml."""
+    def config_dewey(self) -> str:
+        """Clé de config/services.yaml du service Dewey choisi par le projet (08/12)."""
+        from humatheque.services import catalogue
+
+        return catalogue.config_du_profil(catalogue.resoudre(self.reglages, self.services_projet()["dewey"]["service"]).profil)
+
+    def reglables_config(self) -> list[Reglable]:
+        """Paramètres réglables et défauts de config/services.yaml ; pour Dewey, ceux du
+        profil du service choisi par le projet (valeurs permises : `choix` du profil)."""
         cfg = charger_yaml("services")
-        return [Reglable(defaut=cfg[r["service"]]["parametres"][r["parametre"]], **r) for r in cfg.get("reglables") or []]
+        sortie = []
+        for r in cfg.get("reglables") or []:
+            conf = cfg[self.config_dewey() if r["service"] == "dewey" else r["service"]]
+            choix = r.get("choix") or (conf.get("choix") or {}).get(r["parametre"])
+            sortie.append(Reglable(defaut=conf["parametres"][r["parametre"]], **{**r, "choix": choix}))
+        return sortie
 
     def reglables(self) -> list[Reglable]:
         """Défauts proposés : config/services.yaml, puis réglages de l'administration."""
         admin = self.reglages_admin().reglages_services
-        return [r.model_copy(update={"defaut": admin.get(r.service, {}).get(r.parametre, r.defaut)})
-                for r in self.reglables_config()]
+        sortie = []
+        for r in self.reglables_config():
+            choisi = admin.get(r.service, {}).get(r.parametre, r.defaut)
+            if r.choix and str(choisi) not in r.choix:  # ex. « albert » après le passage à dewey-encoder
+                choisi = r.defaut
+            sortie.append(r.model_copy(update={"defaut": choisi}))
+        return sortie
 
     def valider_reglages(self, valeurs: dict[str, dict[str, Any]]) -> dict[str, dict[str, Any]]:
         """Réglages du lot : seuls les paramètres déclarés réglables, dans leurs bornes ;
