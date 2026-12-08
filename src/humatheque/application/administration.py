@@ -156,6 +156,7 @@ class Administration:
         avoir utilisé lors du dernier appel (champs `similarity` d'idref-linker,
         `method` / `model` du service Dewey), avec le dossier et la date."""
         from humatheque.config import charger_yaml
+        from humatheque.services.dewey import seuil_hybride
 
         cfg, admin = charger_yaml("services"), self.reglages_admin().reglages_services
 
@@ -184,10 +185,9 @@ class Administration:
              "le": idref[1] if idref else None, "document": idref[2] if idref else None},
             {"service": f"Dewey ({self.services_projet()['dewey']['service']})",
              "demande": {"méthode": demande("dewey", "method"), "top_k": demande("dewey", "top_k"),
-                         "seuil": demande("dewey", "threshold"),
-                         **({"seuil de la tête": demande("dewey", "seuil_tete")}
-                            if demande("dewey", "method") == "hybride" else {})},
-             "utilise": ({"méthode": dewey[0].get("method") or "-", "modèle": dewey[0].get("model") or "-"}
+                         "seuil": demande("dewey", "threshold")},
+             "utilise": ({"méthode": dewey[0].get("method") or "-", "modèle": dewey[0].get("model") or "-",
+                          **({"HYBRID_MIN_SCORE": s} if (s := seuil_hybride(dewey[0].get("model"))) is not None else {})}
                          if dewey else None),
              "le": dewey[1] if dewey else None, "document": dewey[2] if dewey else None},
         ]
@@ -279,7 +279,7 @@ class Administration:
         profils = catalogue.profils()
         return [{**x.model_dump(), "type": catalogue.type_du_profil(x.profil),
                  "libelle_profil": (profils.get(x.profil) or {}).get("libelle", x.profil),
-                 "cle_configuree": bool(catalogue.valeur_env(x.cle_env)) if x.cle_env and not x.livre else None,
+                 "cle_configuree": catalogue.cle_presente(self.reglages, x),
                  "utilise": x.nom in utilises}
                 for x in catalogue.catalogue(self.reglages)]
 
@@ -312,7 +312,7 @@ class Administration:
 
     def modifier_service(self: "Application", nom: str, profil: str, url: str, cle_env: str,
                          seuil: float | None, auteur: str):
-        """Modifie un service ajouté (ex. variable de clé oubliée) ; le nom reste."""
+        """Modifie un service livré ou ajouté (ex. variable de clé oubliée) ; le nom reste."""
         from humatheque.application import ActionImpossible
         from humatheque.services import catalogue
 
@@ -320,6 +320,16 @@ class Administration:
             raise ActionImpossible("Indiquez votre nom pour journaliser la modification.")
         try:
             return catalogue.modifier(self.reglages, nom, profil, url, cle_env, seuil, auteur.strip())
+        except ValueError as e:
+            raise ActionImpossible(str(e)) from e
+
+    def retablir_service(self: "Application", nom: str) -> None:
+        """Service livré : efface ses modifications, .env s'applique de nouveau."""
+        from humatheque.application import ActionImpossible
+        from humatheque.services import catalogue
+
+        try:
+            catalogue.retablir(self.reglages, nom)
         except ValueError as e:
             raise ActionImpossible(str(e)) from e
 

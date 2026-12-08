@@ -351,8 +351,15 @@ def ajouter_service(request: Request, s: NouveauService) -> dict:
 
 @routeur.put("/admin/services/{nom}")
 def modifier_service(request: Request, nom: str, s: ServiceModifie) -> dict:
-    """Modifie un service ajouté (le nom reste : c'est lui que les projets ont choisi)."""
+    """Modifie un service livré ou ajouté (le nom reste : c'est lui que les projets ont choisi)."""
     return _app(request).modifier_service(nom, s.profil, s.url, s.cle_env, s.seuil, s.auteur).model_dump(mode="json")
+
+
+@routeur.delete("/admin/services/{nom}/modifications")
+def retablir_service(request: Request, nom: str) -> dict:
+    """Service livré : efface ses modifications, .env s'applique de nouveau."""
+    _app(request).retablir_service(nom)
+    return {"retabli": nom}
 
 
 @routeur.delete("/admin/services/{nom}")

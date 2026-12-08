@@ -77,6 +77,16 @@
     <div class="sous-carte">
       <p class="text-sm font-semibold mb-3">Paramètres avancés <span class="font-normal text-sourdine">· défauts de <span class="font-mono">config/services.yaml</span></span></p>
       {{ champs_reglables(reglables) }}
+      {# HYBRID_MIN_SCORE : variable du serveur dewey-encoder, pas un paramètre de requête #}
+      {% set methode_dewey = reglables | selectattr("service", "equalto", "dewey") | selectattr("parametre", "equalto", "method") | first %}
+      {% if methode_dewey and "hybrid" in (methode_dewey.choix or []) %}
+      {% set dw_inf = (inference | last).utilise if inference else none %}
+      <div class="mt-3 text-xs flex flex-col gap-0.5">
+        <span class="flex justify-between gap-3"><span>Dewey : seuil du mode hybrid <span class="font-mono">HYBRID_MIN_SCORE</span></span>
+          <span class="font-mono">{{ dw_inf.HYBRID_MIN_SCORE if dw_inf and dw_inf.HYBRID_MIN_SCORE is defined else "non lu" }}</span></span>
+        <span class="text-sourdine">Meilleure probabilité de la tête sous laquelle le vote k-NN décide. Réglé dans le <span class="font-mono">.env</span> du serveur dewey-encoder (l'API ne le reçoit pas par requête) ; valeur lue dans sa dernière réponse en mode hybrid.</span>
+      </div>
+      {% endif %}
     </div>
   </section>
 
@@ -151,27 +161,33 @@
     {% for x in services_declares %}
       <tr><td><span class="font-mono font-semibold">{{ x.nom }}</span>
             {% if x.livre %}<span class="puce bg-rail text-sourdine ml-1">livré</span>{% endif %}
+            {% if x.surcharge %}<span class="puce bg-decision-clair text-decision-fonce ml-1" title="modifié dans l'administration : prime sur .env">modifié</span>{% endif %}
             {% if x.utilise %}<span class="puce bg-primaire-clair text-primaire-fonce ml-1">utilisé</span>{% endif %}
             {% if x.ajoute_par %}<span class="block text-xs text-sourdine">ajouté par {{ x.ajoute_par }}{% if x.ajoute_le %} le {{ x.ajoute_le | date }}{% endif %}</span>{% endif %}</td>
         <td class="text-sm">{{ x.libelle_profil }}</td>
         <td class="font-mono text-xs break-all">{{ x.url or "non configurée" }}</td>
-        <td class="font-mono text-xs">{% if x.cle_env %}{{ x.cle_env }}{% if x.cle_configuree is false %} <span class="text-decision-fonce">(absente de .env)</span>{% endif %}{% else %}<span class="text-sourdine">aucune</span>{% endif %}</td>
+        <td class="font-mono text-xs">{% if x.cle_env %}{{ x.cle_env }}{% if x.cle_configuree is false %} <span class="text-decision-fonce" title="variable vide ou absente de .env : le service est appelé sans clé">(vide ou absente)</span>{% endif %}{% else %}<span class="text-sourdine">aucune</span>{% endif %}</td>
         <td class="font-mono text-xs">{{ x.seuil if x.seuil is not none else ("-" if x.type == "dewey" else "") }}</td>
-        <td class="text-right whitespace-nowrap">{% if not x.livre %}
+        <td class="text-right whitespace-nowrap">
           <button type="button" class="btn-discret btn-sm" aria-expanded="false" aria-controls="modifier-{{ x.nom }}"
                   onclick="const f=document.getElementById('modifier-{{ x.nom }}');f.hidden=!f.hidden;this.setAttribute('aria-expanded',!f.hidden);if(!f.hidden)f.scrollIntoView({block:'nearest',behavior:'smooth'})">Modifier</button>
+          {% if not x.livre %}
           <form method="post" action="/admin/services/retirer" class="inline" onsubmit="return confirm('Retirer le service {{ x.nom }} ?')">
             <input type="hidden" name="nom" value="{{ x.nom }}">
             <button class="btn-discret btn-sm text-sortie" {% if x.utilise %}disabled title="utilisé par un projet"{% endif %}>Retirer</button></form>
-        {% else %}<span class="text-xs text-sourdine" title="adresse, clé et seuil lus dans .env">réglé dans .env</span>{% endif %}</td></tr>
+          {% elif x.surcharge %}
+          <form method="post" action="/admin/services/retablir" class="inline" onsubmit="return confirm('Effacer les modifications de {{ x.nom }} et revenir aux valeurs de .env ?')">
+            <input type="hidden" name="nom" value="{{ x.nom }}">
+            <button class="btn-discret btn-sm" title="revenir aux valeurs de .env">Rétablir .env</button></form>
+          {% endif %}</td></tr>
     {% endfor %}
     </tbody>
   </table></div>
   {# Modification d'un service ajouté : formulaire hors du tableau défilant (mobile) #}
-  {% for x in services_declares if not x.livre %}
+  {% for x in services_declares %}
   <form method="post" action="/admin/services/modifier" id="modifier-{{ x.nom }}" hidden class="sous-carte flex flex-col gap-3">
           <input type="hidden" name="nom" value="{{ x.nom }}">
-          <p class="text-sm">Modifier <span class="font-mono font-semibold">{{ x.nom }}</span> <span class="text-xs text-sourdine">(le nom reste : c'est lui que les projets ont choisi)</span>{% if x.modifie_par %} <span class="text-xs text-sourdine">· modifié par {{ x.modifie_par }}{% if x.modifie_le %} le {{ x.modifie_le | date }}{% endif %}</span>{% endif %}</p>
+          <p class="text-sm">Modifier <span class="font-mono font-semibold">{{ x.nom }}</span> <span class="text-xs text-sourdine">(le nom reste : c'est lui que les projets ont choisi{% if x.livre %} ; service livré : ces valeurs priment sur .env, « Rétablir .env » les efface{% endif %})</span>{% if x.modifie_par %} <span class="text-xs text-sourdine">· modifié par {{ x.modifie_par }}{% if x.modifie_le %} le {{ x.modifie_le | date }}{% endif %}</span>{% endif %}</p>
           <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
             <label class="block lg:col-span-2"><span class="etiquette">Profil d'appel</span>
               <select class="champ champ-sm" name="profil">{% for n, l in profils_par_type.get(x.type, {}).items() %}<option value="{{ n }}" {% if n == x.profil %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></label>

@@ -674,7 +674,7 @@ def services_ajout(request: Request, nom: Annotated[str, Form()], profil: Annota
 def services_modification(request: Request, nom: Annotated[str, Form()], profil: Annotated[str, Form()],
                           url: Annotated[str, Form()], auteur: Annotated[str, Form()] = "",
                           cle_env: Annotated[str, Form()] = "", seuil: Annotated[str, Form()] = ""):
-    """Modification d'un service ajouté (adresse, variable de clé, seuil, profil)."""
+    """Modification d'un service livré ou ajouté (adresse, variable de clé, seuil, profil)."""
     auteur = _auteur(auteur)
     _app(request).modifier_service(nom, profil, url, cle_env, _seuil(seuil), auteur)
     return _rediriger("/admin#services-declares", auteur)
@@ -685,6 +685,13 @@ def _seuil(seuil: str) -> float | None:
         return float(seuil.replace(",", ".")) if seuil.strip() else None
     except ValueError as e:
         raise ActionImpossible(f"seuil : nombre attendu, « {seuil} » reçu") from e
+
+
+@routeur.post("/admin/services/retablir")
+def services_retablissement(request: Request, nom: Annotated[str, Form()]):
+    """Service livré : efface ses modifications, .env s'applique de nouveau."""
+    _app(request).retablir_service(nom)
+    return _rediriger("/admin#services-declares")
 
 
 @routeur.post("/admin/services/retirer")

@@ -255,7 +255,7 @@ class Application(Administration, AdministrationRegles, Studio, Prompts, Catalog
         sortie = []
         for r in cfg.get("reglables") or []:
             conf = cfg[self.config_dewey() if r["service"] == "dewey" else r["service"]]
-            if r["parametre"] not in conf["parametres"]:  # ex. seuil_tete avec dewey-classifier
+            if r["parametre"] not in conf["parametres"]:  # paramètre propre à un autre profil
                 continue
             choix = r.get("choix") or (conf.get("choix") or {}).get(r["parametre"])
             sortie.append(Reglable(defaut=conf["parametres"][r["parametre"]], **{**r, "choix": choix}))
