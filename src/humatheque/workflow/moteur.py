@@ -77,10 +77,12 @@ class Services:
     def parametres(self, service: str) -> dict[str, Any]:
         """Paramètres de requête : config/services.yaml (profil du service), puis réglages
         du lot. Un réglage hors des valeurs permises du profil (méthode `albert` d'un lot
-        créé avant de passer à dewey-encoder) est ignoré : le défaut du profil s'applique."""
+        créé avant de passer à dewey-encoder) ou inconnu du profil est ignoré."""
         cfg = charger_yaml("services")[self.config_service(service)]
         choix = cfg.get("choix") or {}
-        lot = {k: v for k, v in self.reglages_lot.get(service, {}).items() if k not in choix or v in choix[k]}
+        defauts = cfg.get("parametres") or {}
+        lot = {k: v for k, v in self.reglages_lot.get(service, {}).items()
+               if k in defauts and (k not in choix or v in choix[k])}  # seuil_tete : absent de dewey-classifier
         return {**(cfg.get("parametres") or {}), **lot}
 
     def lire_s3(self, u: str) -> bytes:
@@ -199,7 +201,7 @@ class Workflow:
             resultat, appel = fonction(*args)
         except ServiceIndisponible as e:
             raise _Incident("service_indisponible", str(e), [e.appel], relancable=e.relancable) from e
-        dossier.etapes[nom].appels.append(appel)
+        dossier.etapes[nom].appels.extend(appel if isinstance(appel, list) else [appel])  # hybride Dewey : 2 appels
         return resultat
 
     @staticmethod

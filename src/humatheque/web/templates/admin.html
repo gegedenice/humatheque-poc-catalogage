@@ -157,14 +157,37 @@
         <td class="font-mono text-xs break-all">{{ x.url or "non configurée" }}</td>
         <td class="font-mono text-xs">{% if x.cle_env %}{{ x.cle_env }}{% if x.cle_configuree is false %} <span class="text-decision-fonce">(absente de .env)</span>{% endif %}{% else %}<span class="text-sourdine">aucune</span>{% endif %}</td>
         <td class="font-mono text-xs">{{ x.seuil if x.seuil is not none else ("-" if x.type == "dewey" else "") }}</td>
-        <td class="text-right">{% if not x.livre %}
-          <form method="post" action="/admin/services/retirer" onsubmit="return confirm('Retirer le service {{ x.nom }} ?')">
+        <td class="text-right whitespace-nowrap">{% if not x.livre %}
+          <button type="button" class="btn-discret btn-sm" aria-expanded="false" aria-controls="modifier-{{ x.nom }}"
+                  onclick="const f=document.getElementById('modifier-{{ x.nom }}');f.hidden=!f.hidden;this.setAttribute('aria-expanded',!f.hidden);if(!f.hidden)f.scrollIntoView({block:'nearest',behavior:'smooth'})">Modifier</button>
+          <form method="post" action="/admin/services/retirer" class="inline" onsubmit="return confirm('Retirer le service {{ x.nom }} ?')">
             <input type="hidden" name="nom" value="{{ x.nom }}">
             <button class="btn-discret btn-sm text-sortie" {% if x.utilise %}disabled title="utilisé par un projet"{% endif %}>Retirer</button></form>
-        {% endif %}</td></tr>
+        {% else %}<span class="text-xs text-sourdine" title="adresse, clé et seuil lus dans .env">réglé dans .env</span>{% endif %}</td></tr>
     {% endfor %}
     </tbody>
   </table></div>
+  {# Modification d'un service ajouté : formulaire hors du tableau défilant (mobile) #}
+  {% for x in services_declares if not x.livre %}
+  <form method="post" action="/admin/services/modifier" id="modifier-{{ x.nom }}" hidden class="sous-carte flex flex-col gap-3">
+          <input type="hidden" name="nom" value="{{ x.nom }}">
+          <p class="text-sm">Modifier <span class="font-mono font-semibold">{{ x.nom }}</span> <span class="text-xs text-sourdine">(le nom reste : c'est lui que les projets ont choisi)</span>{% if x.modifie_par %} <span class="text-xs text-sourdine">· modifié par {{ x.modifie_par }}{% if x.modifie_le %} le {{ x.modifie_le | date }}{% endif %}</span>{% endif %}</p>
+          <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
+            <label class="block lg:col-span-2"><span class="etiquette">Profil d'appel</span>
+              <select class="champ champ-sm" name="profil">{% for n, l in profils_par_type.get(x.type, {}).items() %}<option value="{{ n }}" {% if n == x.profil %}selected{% endif %}>{{ l }}</option>{% endfor %}</select></label>
+            <label class="block lg:col-span-2"><span class="etiquette">Adresse</span>
+              <input class="champ champ-sm font-mono text-xs" name="url" required type="url" value="{{ x.url }}"></label>
+            <label class="block"><span class="etiquette">Variable de clé (.env)</span>
+              <input class="champ champ-sm font-mono text-xs" name="cle_env" pattern="[A-Z][A-Z0-9_]*_API_KEY" value="{{ x.cle_env }}" placeholder="facultatif : X_API_KEY"></label>
+            <label class="block"><span class="etiquette">Seuil 1re classe (Dewey)</span>
+              <input class="champ champ-sm" name="seuil" type="number" min="0" max="1" step="0.01" value="{{ x.seuil if x.seuil is not none else '' }}" placeholder="vide : non fixé"></label>
+          </div>
+          <div class="flex flex-wrap items-center gap-3 justify-end">
+            <label class="text-sm text-sourdine flex items-center gap-2">Catalogueur {{ selecteur_catalogueur(auteur, catalogueurs, "champ champ-sm w-44 rounded-full") }}</label>
+            <button class="btn-principal btn-sm">Enregistrer</button>
+          </div>
+        </form>
+  {% endfor %}
   <form method="post" action="/admin/services" class="sous-carte flex flex-col gap-3">
     <h3>Ajouter un service</h3>
     <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">

@@ -64,6 +64,10 @@
     <p class="text-xs text-sourdine">code <span class="font-mono">{{ dw.statut }}</span>{% if dw.code %} · retenu <span class="font-mono">{{ dw.code }}</span> {{ dw.libelle }}{% endif %}</p>
     {# Décision du 08/12 : service, méthode et modèle ; ood et voisins de dewey-encoder #}
     {% if dw.service or dw.methode %}<p class="text-xs text-sourdine"><span class="font-mono">{{ dw.service or "-" }}</span>{% if dw.methode %} · méthode <span class="font-mono">{{ dw.methode }}</span>{% endif %}{% if dw.modele %} · <span class="font-mono break-all">{{ dw.modele }}</span>{% endif %}</p>{% endif %}
+    {% if dw.repli is not none %}
+    <p class="text-xs text-sourdine">hybride : 1re classe de la tête {{ "%.3f" | format(dw.score_tete or 0) }}{% if dw.seuil_tete is not none %} (seuil {{ dw.seuil_tete }}){% endif %} ·
+      {% if dw.repli %}<span class="puce bg-decision-clair text-decision-fonce" title="Tête peu sûre : classes du vote des thèses voisines">repli k-NN</span>{% else %}<span class="puce bg-auto-clair text-auto-fonce">tête retenue</span>{% endif %}</p>
+    {% endif %}
     {% if dw.ood is not none %}
     <p class="text-xs">{% if dw.ood %}<span class="puce bg-decision-clair text-decision-fonce" title="Texte éloigné des thèses d'entraînement du modèle : classe à revoir">hors distribution</span>
       {% else %}<span class="puce bg-auto-clair text-auto-fonce">dans la distribution</span>{% endif %}

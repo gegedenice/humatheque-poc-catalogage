@@ -29,15 +29,46 @@ def _corps(route):
 def test_profil_champs_dewey_encoder():
     route = respx.post(f"{ENCODER}/classify").respond(json=sim.fixture("dewey_encoder"))
     m = {"title": "La question de l'hygiène", "subtitle": "les enjeux médicaux", "discipline": "Histoire"}
-    res, appel = classer(ClientService("dewey-encoder", ENCODER), m, None, {"method": "knn"}, "dewey_encoder")
+    res, (appel,) = classer(ClientService("dewey-encoder", ENCODER), m, None, {"method": "knn"}, "dewey_encoder")
     corps = _corps(route)
     assert corps["text"] == {"discipline": "Histoire", "title": "La question de l'hygiène : les enjeux médicaux",
                              "abstract": None}
-    assert corps["method"] == "knn" and corps["top_k"] == 5
+    assert corps["method"] == "knn" and corps["top_k"] == 5 and "seuil_tete" not in corps
     assert (res.statut, res.code, res.score) == ("au_dessus_seuil", "900", 1.0)
     assert (res.service, res.methode, res.ood, res.valeur_ood) == ("dewey-encoder", "knn", True, "true")
     assert res.similarite_max == 0.8452 and len(res.voisins) == 10 and res.voisins[0].rang == 351161
     assert "FAISS" in res.modele
+
+
+def _reponse(methode: str, code: str, score: float) -> dict:
+    return {"method": methode, "model": "m", "results": [{"classes": [{"dewey": code, "label": "L", "score": score}],
+                                                          "ood": False, "max_centroid_sim": 0.9}]}
+
+
+@respx.mock
+def test_hybride_tete_sure_un_seul_appel():
+    """Mode hybride : tête au-dessus du seuil → ses classes, pas d'appel k-NN."""
+    route = respx.post(f"{ENCODER}/classify").respond(json=_reponse("head", "340", 0.92))
+    res, appels = classer(ClientService("dewey-encoder", ENCODER), {"title": "T"}, None,
+                          {"method": "hybride", "seuil_tete": 0.6}, "dewey_encoder")
+    assert route.call_count == 1 and len(appels) == 1
+    corps = _corps(route)
+    assert corps["method"] == "head" and "seuil_tete" not in corps
+    assert (res.code, res.methode, res.repli, res.score_tete, res.seuil_tete) == ("340", "hybride (head)", False, 0.92, 0.6)
+
+
+@respx.mock
+def test_hybride_repli_knn_si_tete_peu_sure():
+    """Tête sous le seuil → repli sur le vote k-NN ; les deux appels sont tracés."""
+    def repondre(requete):
+        methode = json.loads(requete.content)["method"]
+        return httpx.Response(200, json=_reponse("head", "340", 0.31) if methode == "head"
+                              else _reponse("knn", "900", 0.8))
+    route = respx.post(f"{ENCODER}/classify").mock(side_effect=repondre)
+    res, appels = classer(ClientService("dewey-encoder", ENCODER), {"title": "T"}, None,
+                          {"method": "hybride", "seuil_tete": 0.6}, "dewey_encoder")
+    assert [a.requete["method"] for a in appels] == ["head", "knn"] and route.call_count == 2
+    assert (res.code, res.score, res.methode, res.repli, res.score_tete) == ("900", 0.8, "hybride (knn)", True, 0.31)
 
 
 def test_discipline_absente_et_resume():
@@ -109,9 +140,14 @@ def test_reglages_suivent_le_service_choisi(app):
     devenu invalide est ignoré, jamais envoyé."""
     dewey = next(r for r in app.reglables() if r.service == "dewey")
     assert (dewey.defaut, dewey.choix) == ("albert", ["albert", "local"])
+    assert not any(r.parametre == "seuil_tete" for r in app.reglables())  # propre à dewey-encoder
     _passer_a_l_encoder(app)
     dewey = next(r for r in app.reglables() if r.service == "dewey")
-    assert (dewey.defaut, dewey.choix) == ("knn", ["knn", "head"])
+    assert (dewey.defaut, dewey.choix) == ("knn", ["knn", "head", "hybride"])
+    tete = next(r for r in app.reglables() if r.parametre == "seuil_tete")
+    assert (tete.defaut, tete.min, tete.max) == (0.5, 0, 1)
+    assert app.valider_reglages({"dewey": {"method": "hybride", "seuil_tete": "0,7"}}) == \
+        {"dewey": {"method": "hybride", "seuil_tete": 0.7}}
     assert app.valider_reglages({"dewey": {"method": "head"}}) == {"dewey": {"method": "head"}}
     with pytest.raises(ActionImpossible, match="hors de"):
         app.valider_reglages({"dewey": {"method": "albert"}})
@@ -186,3 +222,38 @@ def test_api_services(client, app):
     r = client.put("/api/v1/admin/services-projet", json={"services": choix, "auteur": AUTEUR})
     assert r.status_code == 200 and r.json()["dewey"]["service"] == "dewey-encoder"
     assert client.delete("/api/v1/admin/services/dewey-encoder").status_code >= 400  # utilisé
+
+
+def test_modifier_un_service_ajoute(app, monkeypatch):
+    """Variable de clé oubliée à l'ajout : le service se modifie, le nom reste ;
+    profil d'une autre étape et service livré refusés."""
+    from humatheque.services import catalogue
+
+    app.ajouter_service("dewey-encoder", "dewey-encoder", ENCODER, "", None, AUTEUR)
+    s = app.modifier_service("dewey-encoder", "dewey-encoder", ENCODER + "/", "DEWEY_ENCODER_API_KEY", 0.3, "Alex")
+    assert (s.cle_env, s.seuil, s.url, s.modifie_par, s.ajoute_par) == \
+        ("DEWEY_ENCODER_API_KEY", 0.3, ENCODER, "Alex", AUTEUR)
+    monkeypatch.setenv("DEWEY_ENCODER_API_KEY", "cle-factice")
+    assert catalogue.resoudre(app.reglages, "dewey-encoder").cle == "cle-factice"
+    app.modifier_service("dewey-encoder", "dewey-classifier", ENCODER, "", None, AUTEUR)  # même étape : permis
+    with pytest.raises(ActionImpossible, match="même étape"):
+        app.modifier_service("dewey-encoder", "sudoc-checker", ENCODER, "", None, AUTEUR)
+    with pytest.raises(ActionImpossible, match="_API_KEY"):
+        app.modifier_service("dewey-encoder", "dewey-encoder", ENCODER, "S3_SECRET_KEY", None, AUTEUR)
+    with pytest.raises(ActionImpossible, match="livré"):
+        app.modifier_service("dewey-classifier", "dewey-classifier", ENCODER, "", None, AUTEUR)
+
+
+def test_modifier_service_web_et_api(client, app):
+    client.post("/admin/services", data={"nom": "dewey-encoder", "profil": "dewey-encoder", "url": ENCODER,
+                                         "cle_env": "", "seuil": "", "auteur": AUTEUR})
+    page = html.unescape(client.get("/admin").text)
+    assert 'id="modifier-dewey-encoder"' in page and "réglé dans .env" in page
+    r = client.post("/admin/services/modifier", data={"nom": "dewey-encoder", "profil": "dewey-encoder", "url": ENCODER,
+                                                      "cle_env": "DEWEY_ENCODER_API_KEY", "seuil": "0,4", "auteur": AUTEUR})
+    assert r.status_code == 303
+    x = next(s for s in app.services_declares() if s["nom"] == "dewey-encoder")
+    assert (x["cle_env"], x["seuil"]) == ("DEWEY_ENCODER_API_KEY", 0.4)
+    r = client.put("/api/v1/admin/services/dewey-encoder", json={"profil": "dewey-encoder", "url": ENCODER,
+                                                                 "auteur": AUTEUR, "cle_env": ""})
+    assert r.status_code == 200 and r.json()["cle_env"] == "" and r.json()["seuil"] is None

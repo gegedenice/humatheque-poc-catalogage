@@ -551,7 +551,7 @@ def administration(request: Request):
     a = _app(request)
     return _rendre(request, "admin.html", reglages=a.reglages_admin(), reglables=a.reglables(),
                    inference=a.inference_services(), services_projet=a.services_projet(),
-                   services_declares=a.services_declares(), profils_services=a.profils_services(),
+                   services_declares=a.services_declares(), profils_services=a.profils_services(), profils_par_type=a.profils_par_type(),
                    buckets_projet=a.buckets_projet(), bucket_affiche=a.bucket_affiche(),
                    buckets_accessibles=a.buckets_accessibles(),
                    fournisseurs=a.accueil().fournisseurs, vlm=a.fournisseurs_vlm(), etat=_plan(request).etat(),
@@ -666,12 +666,25 @@ def services_ajout(request: Request, nom: Annotated[str, Form()], profil: Annota
                    cle_env: Annotated[str, Form()] = "", seuil: Annotated[str, Form()] = ""):
     """Nouveau service déclaré (décision du 08/12), commun à tous les projets."""
     auteur = _auteur(auteur)
+    _app(request).ajouter_service(nom, profil, url, cle_env, _seuil(seuil), auteur)
+    return _rediriger("/admin#services-declares", auteur)
+
+
+@routeur.post("/admin/services/modifier")
+def services_modification(request: Request, nom: Annotated[str, Form()], profil: Annotated[str, Form()],
+                          url: Annotated[str, Form()], auteur: Annotated[str, Form()] = "",
+                          cle_env: Annotated[str, Form()] = "", seuil: Annotated[str, Form()] = ""):
+    """Modification d'un service ajouté (adresse, variable de clé, seuil, profil)."""
+    auteur = _auteur(auteur)
+    _app(request).modifier_service(nom, profil, url, cle_env, _seuil(seuil), auteur)
+    return _rediriger("/admin#services-declares", auteur)
+
+
+def _seuil(seuil: str) -> float | None:
     try:
-        valeur = float(seuil.replace(",", ".")) if seuil.strip() else None
+        return float(seuil.replace(",", ".")) if seuil.strip() else None
     except ValueError as e:
         raise ActionImpossible(f"seuil : nombre attendu, « {seuil} » reçu") from e
-    _app(request).ajouter_service(nom, profil, url, cle_env, valeur, auteur)
-    return _rediriger("/admin#services-declares", auteur)
 
 
 @routeur.post("/admin/services/retirer")
