@@ -307,8 +307,21 @@ dans le dossier :
    personne, puis **idref-linker organisations** (`/align/thesis-organizations` ;
    lire l'OpenAPI) pour l'établissement de soutenance, l'école doctorale et les
    cotutelles.
-7. **dewey-classifier** (`/classify`, payload repris du POC, méthode `albert`
-   par défaut, décision du 04/11). La première classe donne `dewey_code`.
+7. **Service Dewey du projet** (`/classify`) : **dewey-classifier**
+   (plongements ; payload repris du POC, texte « titre sous-titre discipline »,
+   méthode `albert` par défaut, décision du 04/11) ou **dewey-encoder**
+   (modèle affiné `Geraldine/dewey-classifier-lfm2-5-encoder-350m`, décision du
+   08/12 ; méthode `knn` par défaut, `head` au choix). Même route et même
+   réponse (`results[0].classes[]` : dewey, label, score) ; le **profil
+   d'appel** (`config/services.yaml`) dit quoi envoyer : pour dewey-encoder,
+   l'objet `{discipline, title, abstract}` (format d'entraînement
+   « <discipline>. <titre>. <résumé> ») avec `title` = « titre : sous-titre »,
+   `discipline` absente → `[NO_DISCIPLINE]` (README du modèle), `abstract` vide
+   tant que le prompt n'extrait pas de résumé. La première classe donne
+   `dewey_code` ; seuil de la première classe propre au service. dewey-encoder
+   renvoie aussi `ood` (texte éloigné des thèses d'entraînement),
+   `max_centroid_sim` et, en `knn`, les thèses voisines : conservés dans le
+   dossier, affichés dans l'onglet Services, `ood` lu par le pipeline.
 
 **Paramètres de requête des services** (décision du 04/11) : les paramètres
 qu'une requête peut porter (seuils, nombres de candidats, poids IdRef,
@@ -410,7 +423,10 @@ vérification ni de distinction action / issue.
      ($a nom $b prénom en attendant ; candidats proposés) ; `not_found` →
      poursuite avec alerte « non trouvé dans IdRef » ($a $b).
   5. **Dewey** : aucune vérification → poursuite (`status` calculé :
-     `au_dessus_seuil`, `sous_seuil`, `aucune_classe`).
+     `au_dessus_seuil`, `sous_seuil`, `aucune_classe` ; `ood` renvoyé par
+     dewey-encoder : `true`, `false`, `absent` pour dewey-classifier, sans
+     règle propre pour l'instant : sur les premiers essais sans résumé, `ood`
+     vaut `true` presque toujours, décision du 08/12).
   6. **Création de la notice** : thèse ET `ephe = oui` → these-originale-imprimee ;
      thèse ET `ephe = non` → these-reproduction-imprimee ; mémoire → memoire-original-imprime.
 
@@ -793,13 +809,28 @@ défaut sur la version générée.
   jamais les lots), renommage, archivage. Premier projet : « Thèses et
   mémoires » (`theses-memoires`) ; une installation d'avant les projets y est
   migrée au démarrage. Un planificateur par projet.
-- **Services du projet** (décision du 04/12) : dans l'administration du
-  projet, chaque service (alma-checker, sudoc-checker, idref-linker,
-  dewey-classifier) est activé ou non et peut avoir sa propre adresse (vide :
-  celle de `.env` ; clés dans `.env`). Un service désactivé n'est pas appelé :
-  ses étapes sont ignorées (statut « ignorée », journalisé). Les seuils
-  restent dans les paramètres avancés, propres au projet. Un service à
-  l'interface différente (ex. idref-resolver) demandera son propre client.
+- **Services du projet** (décisions du 04/12 et du 08/12) : dans
+  l'administration du projet, pour chaque étape (Alma, Sudoc, IdRef, Dewey),
+  le **service déclaré** appelé, activé ou non, avec sa propre adresse
+  éventuelle (vide : celle du service ; clés dans `.env`). Passer de
+  dewey-classifier à dewey-encoder ne demande aucune modification du code. Un
+  service désactivé n'est pas appelé : ses étapes sont ignorées (statut
+  « ignorée », journalisé). Méthodes et seuils restent dans les paramètres
+  avancés, propres au projet, avec les valeurs permises du service choisi
+  (un ancien choix devenu invalide, ex. `albert` après le passage à
+  dewey-encoder, est ignoré : le défaut du service s'applique).
+- **Services déclarés** (décision du 08/12) : liste commune à tous les
+  projets. Services livrés (`config/services.yaml`, `catalogue` : adresses,
+  clés et délais dans `.env`) et services ajoutés dans l'administration
+  (« Ajouter un service » : nom, profil d'appel, adresse, nom de la variable
+  `.env` de la clé, finissant par `_API_KEY`, jamais la clé elle-même, seuil
+  Dewey ; bouton « Tester l'adresse » : `/health` et `/openapi.json` ;
+  `data/services.json`, hors git ; API `/api/v1/admin/services`). Le **profil
+  d'appel** (`config/services.yaml`, `profils`) donne le type du service
+  (l'étape qu'il sert, donc le client) et sa configuration : une nouvelle
+  instance d'une API connue s'ajoute dans l'interface ; une API au contrat
+  différent (ex. idref-resolver) demande un profil, voire un client. Un
+  service ajouté se retire s'il n'est utilisé par aucun projet.
 - **Buckets S3 du projet** (décision du 04/12) : l'administration liste les
   buckets du serveur MinIO de `.env` (mêmes accès) ; on y choisit les buckets
   du projet, un préfixe par bucket et le bucket affiché par défaut. Le

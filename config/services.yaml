@@ -64,13 +64,51 @@ idref_organisations:
     max_candidates: 5            # IDREF_ORG_MAX_CANDIDATES
     allow_remote: false          # repli SPARQL data.idref.fr (30-95 s) : désactivé
 
-dewey:
+# Profils d'appel Dewey (décision du 08/12) : même route et même réponse
+# (`results[0].classes[]` : dewey, label, score), mais texte et méthodes propres.
+# `texte` : chaine = « titre sous-titre discipline » (dewey-classifier) ;
+#           champs = objet {discipline, title, abstract} (dewey-encoder, qui en fait
+#           « <discipline>. <titre>. <résumé> », format d'entraînement du modèle).
+# `choix` : valeurs permises d'un paramètre (réglage par lot, administration).
+dewey:                                # dewey-classifier (plongements)
   route: /classify
+  texte: chaine
   parametres:
     classification_type: multi-label  # CLASSIFICATION_TYPE
     top_k: 5                          # CLASSIFICATION_TOP_K
     threshold: 0.0                    # CLASSIFICATION_THRESHOLD
     method: albert                    # CLASSIFICATION_METHOD (décision du 04/11)
+  choix: {method: [albert, local]}
+
+dewey_encoder:                        # dewey-encoder (modèle affiné, décision du 08/12)
+  route: /classify
+  texte: champs
+  parametres:
+    classification_type: multi-label
+    top_k: 5
+    threshold: 0.0
+    method: knn                       # head : tête de classification ; knn : vote des thèses voisines
+  choix: {method: [knn, head]}
+
+# Profils d'appel (décision du 08/12) : un service déclaré (livré ci-dessous ou ajouté
+# dans l'administration) a un profil ; le profil donne son type (l'étape qu'il sert,
+# donc le client Python) et sa configuration ci-dessus. Une nouvelle instance d'une API
+# connue s'ajoute dans l'interface ; une API au contrat différent demande un profil.
+profils:
+  alma-checker:     {type: alma,  libelle: "alma-checker"}
+  sudoc-checker:    {type: sudoc, libelle: "sudoc-checker"}
+  idref-linker:     {type: idref, libelle: "idref-linker"}
+  dewey-classifier: {type: dewey, config: dewey,         libelle: "dewey-classifier (plongements)"}
+  dewey-encoder:    {type: dewey, config: dewey_encoder, libelle: "dewey-encoder (modèle affiné)"}
+
+# Services livrés : adresse, clé, délai et seuil lus dans .env (attributs de Reglages).
+catalogue:
+  - {nom: alma-checker,     profil: alma-checker,     url: alma_checker_api_url, cle: alma_api_key}
+  - {nom: sudoc-checker,    profil: sudoc-checker,    url: sudoc_checker_api_url}
+  - {nom: idref-linker,     profil: idref-linker,     url: idref_qualinka_api_url, cle: idref_qualinka_api_key,
+     delai: idref_timeout}
+  - {nom: dewey-classifier, profil: dewey-classifier, url: dewey_classification_api_url, cle: classification_api_key,
+     seuil: dewey_seuil}
 
 # Réglages par lot (SPEC §3, « Paramètres avancés »).
 reglables:
@@ -102,4 +140,4 @@ reglables:
   - service: dewey
     parametre: method
     libelle: "Dewey : méthode de classification"
-    choix: [albert, local]
+    # valeurs permises : `choix.method` du profil du service Dewey choisi par le projet

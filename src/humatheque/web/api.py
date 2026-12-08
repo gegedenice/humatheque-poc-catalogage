@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Any, Literal
 
 from fastapi import APIRouter, Request
 from fastapi.responses import PlainTextResponse, Response
@@ -311,3 +311,43 @@ def planificateur(request: Request) -> EtatPlanificateur:
     from humatheque.web import planificateur_courant
 
     return planificateur_courant(request).etat()
+
+
+# ---------------------------------------------------------------- services déclarés (08/12)
+class NouveauService(BaseModel):
+    nom: str
+    profil: str
+    url: str
+    auteur: str
+    cle_env: str = ""
+    seuil: float | None = None
+
+
+class ServicesProjet(BaseModel):
+    """Par type (alma, sudoc, idref, dewey) : {service, actif, url}."""
+    services: dict[str, dict[str, Any]]
+    auteur: str
+
+
+@routeur.get("/admin/services")
+def services_declares(request: Request) -> dict:
+    """Services déclarés (communs aux projets) et choix du projet courant."""
+    a = _app(request)
+    return {"declares": a.services_declares(), "profils": a.profils_services(), "projet": a.services_projet()}
+
+
+@routeur.post("/admin/services")
+def ajouter_service(request: Request, s: NouveauService) -> dict:
+    return _app(request).ajouter_service(s.nom, s.profil, s.url, s.cle_env, s.seuil, s.auteur).model_dump(mode="json")
+
+
+@routeur.delete("/admin/services/{nom}")
+def retirer_service(request: Request, nom: str) -> dict:
+    _app(request).retirer_service(nom)
+    return {"retire": nom}
+
+
+@routeur.put("/admin/services-projet")
+def choisir_services(request: Request, c: ServicesProjet) -> dict:
+    """Choix du projet : passer de dewey-classifier à dewey-encoder sans modifier le code."""
+    return _app(request).enregistrer_services_projet(c.services, c.auteur)

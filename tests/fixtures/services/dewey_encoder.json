@@ -1,0 +1,74 @@
+{
+    "source": "lfm2_knn_classification",
+    "method": "knn",
+    "model": "Geraldine/dewey-classifier-lfm2-5-encoder-350m + FAISS k-NN (k=10)",
+    "classification_type": "multi-label",
+    "threshold": 0.0,
+    "count": 1,
+    "results": [
+        {
+            "text": "Histoire et civilisations. La question de l'hygiène aux Indes-Néerlandaises : les enjeux médicaux, culturels et sociaux",
+            "classes": [
+                {
+                    "dewey": "900",
+                    "label": "Géographie et histoire",
+                    "score": 1.0
+                }
+            ],
+            "ood": true,
+            "max_centroid_sim": 0.8452,
+            "neighbors": [
+                {
+                    "dewey": "900",
+                    "score": 0.8901,
+                    "row_index": 351161
+                },
+                {
+                    "dewey": "900",
+                    "score": 0.8751,
+                    "row_index": 209607
+                },
+                {
+                    "dewey": "900",
+                    "score": 0.8708,
+                    "row_index": 301966
+                },
+                {
+                    "dewey": "900",
+                    "score": 0.867,
+                    "row_index": 130639
+                },
+                {
+                    "dewey": "900",
+                    "score": 0.8665,
+                    "row_index": 169945
+                },
+                {
+                    "dewey": "900",
+                    "score": 0.8646,
+                    "row_index": 225744
+                },
+                {
+                    "dewey": "900",
+                    "score": 0.863,
+                    "row_index": 34452
+                },
+                {
+                    "dewey": "900",
+                    "score": 0.8623,
+                    "row_index": 186001
+                },
+                {
+                    "dewey": "900",
+                    "score": 0.8618,
+                    "row_index": 173809
+                },
+                {
+                    "dewey": "900",
+                    "score": 0.8605,
+                    "row_index": 40605
+                }
+            ]
+        }
+    ]
+}

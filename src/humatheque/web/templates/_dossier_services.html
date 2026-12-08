@@ -60,8 +60,21 @@
   {% endif %}
   </tbody></table></div>
   {% elif c == "dewey" and d.dewey %}
-    <p class="text-xs text-sourdine">code <span class="font-mono">{{ d.dewey.statut }}</span>{% if d.dewey.code %} · retenu <span class="font-mono">{{ d.dewey.code }}</span> {{ d.dewey.libelle }}{% endif %}</p>
-    <ul class="text-xs space-y-0.5">{% for k in d.dewey.classes %}<li><span class="font-mono">{{ k.code }}</span> {{ k.libelle }} <span class="text-sourdine">({{ k.score }})</span></li>{% endfor %}</ul>
+    {% set dw = d.dewey %}
+    <p class="text-xs text-sourdine">code <span class="font-mono">{{ dw.statut }}</span>{% if dw.code %} · retenu <span class="font-mono">{{ dw.code }}</span> {{ dw.libelle }}{% endif %}</p>
+    {# Décision du 08/12 : service, méthode et modèle ; ood et voisins de dewey-encoder #}
+    {% if dw.service or dw.methode %}<p class="text-xs text-sourdine"><span class="font-mono">{{ dw.service or "-" }}</span>{% if dw.methode %} · méthode <span class="font-mono">{{ dw.methode }}</span>{% endif %}{% if dw.modele %} · <span class="font-mono break-all">{{ dw.modele }}</span>{% endif %}</p>{% endif %}
+    {% if dw.ood is not none %}
+    <p class="text-xs">{% if dw.ood %}<span class="puce bg-decision-clair text-decision-fonce" title="Texte éloigné des thèses d'entraînement du modèle : classe à revoir">hors distribution</span>
+      {% else %}<span class="puce bg-auto-clair text-auto-fonce">dans la distribution</span>{% endif %}
+      {% if dw.similarite_max is not none %}<span class="text-sourdine">similarité max. {{ "%.3f" | format(dw.similarite_max) }}</span>{% endif %}</p>
+    {% endif %}
+    <ul class="text-xs space-y-0.5">{% for k in dw.classes %}<li><span class="font-mono">{{ k.code }}</span> {{ k.libelle }} <span class="text-sourdine">({{ k.score }})</span></li>{% endfor %}</ul>
+    {% if dw.voisins %}
+    <details class="text-xs"><summary class="cursor-pointer text-sourdine">{{ dw.voisins | length }} thèse(s) voisine(s) du jeu d'entraînement</summary>
+      <ul class="mt-1 space-y-0.5">{% for v in dw.voisins %}<li><span class="font-mono">{{ v.code }}</span> <span class="text-sourdine">similarité {{ "%.3f" | format(v.score or 0) }} · ligne {{ v.rang }}</span></li>{% endfor %}</ul>
+    </details>
+    {% endif %}
   {% endif %}
 
   {% set liste = [] %}{% for e in executees %}{% for a in e.appels %}{% set _ = liste.append(a) %}{% endfor %}{% endfor %}
