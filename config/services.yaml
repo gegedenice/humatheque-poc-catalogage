@@ -88,10 +88,9 @@ dewey_encoder:                        # dewey-encoder (modèle affiné, décisio
     top_k: 5
     threshold: 0.0
     method: knn                       # head : tête de classification ; knn : vote des thèses voisines ;
-                                      # hybride : head, puis knn en repli si la tête est peu sûre
-    seuil_tete: 0.5                   # hybride : score minimal de la 1re classe de la tête (sigmoïde)
-  locaux: [seuil_tete]                # paramètres du client, jamais envoyés au service
-  choix: {method: [knn, head, hybride]}
+                                      # hybrid : head, mais le vote knn décide quand la meilleure
+                                      # probabilité de la tête est sous HYBRID_MIN_SCORE (serveur)
+  choix: {method: [knn, head, hybrid]}
 
 # Profils d'appel (décision du 08/12) : un service déclaré (livré ci-dessous ou ajouté
 # dans l'administration) a un profil ; le profil donne son type (l'étape qu'il sert,
@@ -144,9 +143,3 @@ reglables:
     parametre: method
     libelle: "Dewey : méthode de classification"
     # valeurs permises : `choix.method` du profil du service Dewey choisi par le projet
-  - service: dewey
-    parametre: seuil_tete
-    libelle: "Dewey : seuil de confiance de la tête (mode hybride)"
-    min: 0
-    max: 1
-    # proposé seulement si le profil du service choisi a ce paramètre (dewey-encoder)

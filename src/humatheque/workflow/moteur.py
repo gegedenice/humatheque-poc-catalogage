@@ -82,7 +82,7 @@ class Services:
         choix = cfg.get("choix") or {}
         defauts = cfg.get("parametres") or {}
         lot = {k: v for k, v in self.reglages_lot.get(service, {}).items()
-               if k in defauts and (k not in choix or v in choix[k])}  # seuil_tete : absent de dewey-classifier
+               if k in defauts and (k not in choix or v in choix[k])}  # paramètre inconnu du profil
         return {**(cfg.get("parametres") or {}), **lot}
 
     def lire_s3(self, u: str) -> bytes:
@@ -201,7 +201,7 @@ class Workflow:
             resultat, appel = fonction(*args)
         except ServiceIndisponible as e:
             raise _Incident("service_indisponible", str(e), [e.appel], relancable=e.relancable) from e
-        dossier.etapes[nom].appels.extend(appel if isinstance(appel, list) else [appel])  # hybride Dewey : 2 appels
+        dossier.etapes[nom].appels.append(appel)
         return resultat
 
     @staticmethod

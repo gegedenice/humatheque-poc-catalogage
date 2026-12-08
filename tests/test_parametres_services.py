@@ -86,7 +86,7 @@ def test_reglages_refuses(app, image, reglages, motif):
 @respx.mock
 def test_dewey_albert_scores_reranker():
     respx.post(f"{sim.DEWEY_URL}/classify").respond(json=sim.fixture("dewey_albert"))
-    res, (appel,) = classer(ClientService("dewey", sim.DEWEY_URL), {"title": "x"}, seuil=None)
+    res, appel = classer(ClientService("dewey", sim.DEWEY_URL), {"title": "x"}, seuil=None)
     assert (res.code, res.statut) == ("930", "au_dessus_seuil") and appel.requete["method"] == "albert"
     res, _ = classer(ClientService("dewey", sim.DEWEY_URL), {"title": "x"}, seuil=0.5)
     assert res.statut == "sous_seuil"  # échelle du reranker : DEWEY_SEUIL à fixer en conséquence
