@@ -13,8 +13,23 @@
 {% set faux_alma = a_decider and d.routage == "à reprendre" and arret == "alma" %}
 {% set faux_sudoc = a_decider and d.routage == "à reprendre" and arret == "sudoc" %}
 {% set provenance_a_choisir = a_decider and d.routage == "à reprendre" and arret == "provenance" %}
+{# Type de document (16/12) : incertain, classifieur absent ou en panne, réponse non prévue #}
+{% set type_a_choisir = a_decider and d.etape_arret == "type" %}
 {% if ouvertes or a_decider %}
 <div class="flex flex-col gap-3">
+  {% if type_a_choisir %}
+  <form method="post" action="/dossiers/{{ d.id }}/type" class="sous-carte space-y-2">
+    <p class="text-sm font-semibold">Type de document à choisir</p>
+    <p class="text-xs text-sourdine">{{ d.motif_arret }}. Choisir reprend tout le traitement (l'extraction dépend du type).</p>
+    <div class="flex flex-wrap items-center gap-3">
+      {% set propose = d.type_doc.type if d.type_doc else none %}
+      <label class="text-sm"><input type="radio" class="accent-primaire" name="valeur" value="these" required {% if propose == "these" %}checked{% endif %}> thèse</label>
+      <label class="text-sm"><input type="radio" class="accent-primaire" name="valeur" value="memoire" {% if propose == "memoire" %}checked{% endif %}> mémoire</label>
+      <input class="champ champ-sm flex-1 min-w-40" name="commentaire" placeholder="commentaire (facultatif)">
+    </div>
+    <div class="flex items-center gap-2">{{ champ_auteur() }}<button class="btn-principal btn-sm">Choisir et reprendre</button></div>
+  </form>
+  {% endif %}
   {% if provenance_a_choisir %}
   <form method="post" action="/dossiers/{{ d.id }}/provenance" class="sous-carte space-y-2">
     <p class="text-sm font-semibold">Établissement de soutenance absent ou ambigu</p>

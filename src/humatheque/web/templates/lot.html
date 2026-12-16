@@ -4,7 +4,7 @@
 {% block entete %}
 <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
   <h1 class="break-all">{{ vue.libelle }}</h1>
-  <span class="text-sourdine">{{ vue.lot.nb_documents }} {{ "thèse(s)" if vue.lot.parametres.type_document == "these" else "mémoire(s)" }}</span>
+  <span class="text-sourdine">{{ vue.indicateurs.libelle_types or (vue.lot.nb_documents ~ " document(s)") }}</span>
   <span class="font-mono text-xs text-contour" title="Identifiant technique du lot">{{ vue.lot.id }}</span>
   <details class="text-sm">
     <summary class="cursor-pointer text-primaire font-medium">Renommer</summary>

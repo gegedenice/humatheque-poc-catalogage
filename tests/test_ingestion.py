@@ -74,18 +74,20 @@ def test_documents_du_bucket():  # ING-F-001, ING-F-002, ING-F-009
     docs = {d.id: d for d in documents_du_depot(bucket())}
     assert set(docs) == {"TH/TH-01", "TH/TH-02", "MM/MM-01"}
     assert docs["TH/TH-01"].images == ["s3://images/poc/TH/TH-01/001.jpg", "s3://images/poc/TH/TH-01/002.png"]
-    assert (docs["TH/TH-01"].type_document, docs["MM/MM-01"].type_document) == ("these", "memoire")
+    # Type : plus déduit du dossier (décision du 16/12), déterminé par l'étape type
+    assert not hasattr(docs["TH/TH-01"], "type_document")
     assert docs["MM/MM-01"].images == ["s3://images/poc/MM/MM-01/page_titre.jpg"]
     assert (docs["TH/TH-02"].images, docs["TH/TH-02"].invalide) == ([], "dossier sans image")  # ING-F-008
 
 
 def test_constitution_arborescence_televersee():
+    """Tout dossier qui contient des images est un document, quel que soit son nom (16/12)."""
     docs = constituer_documents(["export/TH/TH-01/b.png", "export/TH/TH-01/a.png", "these-x/p1.jpg",
-                                 "inclassable/x/p.jpg"], type_par_defaut=None)
+                                 "inclassable/x/p.jpg", "vide/"])
     par_id = {d.id: d for d in docs}
-    assert par_id["TH/TH-01"].images == ["export/TH/TH-01/a.png", "export/TH/TH-01/b.png"]
-    assert par_id["these-x"].invalide.startswith("type de document inconnu")
-    assert constituer_documents(["these-x/p1.jpg"], type_par_defaut="memoire")[0].type_document == "memoire"
+    assert set(par_id) == {"export/TH/TH-01", "these-x", "inclassable/x", "vide"}
+    assert par_id["export/TH/TH-01"].images == ["export/TH/TH-01/a.png", "export/TH/TH-01/b.png"]
+    assert par_id["these-x"].invalide is None and par_id["vide"].invalide == "dossier sans image"
 
 
 @pytest.mark.parametrize("endpoint, hote, securise", [
@@ -105,17 +107,19 @@ def test_balayage_selection_et_historique(app):  # ING-F-005, ING-F-006, ING-T-0
     assert v.configure and [l.document.id for l in v.dossiers] == ["MM/MM-01", "TH/TH-01", "TH/TH-02"]
     assert all(l.nouveau for l in v.dossiers)
 
-    routes = simuler()
+    # Type d'après la page de titre (16/12) : mémoire pour page_titre.jpg, thèse sinon
+    routes = simuler(type_document=sim.type_par_fichier({"page_titre.jpg": "mémoire"}))
     lot = app.lancer_selection(["TH/TH-01", "MM/MM-01", "TH/TH-02"])
     lignes = {l.document_id: l for l in app.store.lignes_du_lot(lot.id)}
     d_th = app.vue_dossier(lignes["TH/TH-01"].id).dossier
-    assert d_th.document.type_document == "these" and d_th.routage == "terminé"
-    assert app.depot.lectures[:2] == ["poc/TH/TH-01/001.jpg", "poc/TH/TH-01/002.png"]  # images lues dans le bucket
+    assert d_th.document.type_document == "these" and d_th.routage == "terminé" and not d_th.document.type_fourni
+    assert d_th.type_doc.image == "s3://images/poc/TH/TH-01/001.jpg"  # première image : la page de titre
+    assert "poc/TH/TH-01/001.jpg" in app.depot.lectures and "poc/TH/TH-01/002.png" in app.depot.lectures
     d_mm = app.vue_dossier(lignes["MM/MM-01"].id).dossier
     assert d_mm.document.type_document == "memoire" and d_mm.provenance.valeur == "mémoire"
     assert any(c.request.url.path == "/check/dissertation" for c in routes["alma"].calls)
     d_vide = app.vue_dossier(lignes["TH/TH-02"].id).dossier
-    assert (d_vide.routage, d_vide.etape_arret) == ("à reprendre", "extraction")
+    assert (d_vide.routage, d_vide.etape_arret) == ("à reprendre", "type")
     assert any(a.startswith("document_invalide") for a in d_vide.alertes)
 
     v = app.balayer()
@@ -168,18 +172,18 @@ def test_traiter_nouveaux(app):  # architecture ING-F-003 / ING-F-004
 
 @respx.mock
 def test_televerser_dossiers(app):
-    simuler()
     page = sim.png()
+    simuler(type_document=sim.type_par_fichier({"page.png": "mémoire"}))
     lot = app.televerser_dossiers([("export/TH/TH-05/p2.png", page), ("export/TH/TH-05/p1.png", page),
-                                   ("doc-libre/page.png", page)], type_par_defaut="memoire")
+                                   ("doc-libre/page.png", page)])
     lignes = {l.document_id: l for l in app.store.lignes_du_lot(lot.id)}
-    assert set(lignes) == {"TH/TH-05", "doc-libre"}
-    d = app.vue_dossier(lignes["TH/TH-05"].id)
+    assert set(lignes) == {"export/TH/TH-05", "doc-libre"}
+    d = app.vue_dossier(lignes["export/TH/TH-05"].id)
     assert d.dossier.document.type_document == "these"
     assert [i.nom for i in d.images] == ["p1.png", "p2.png"] and d.images[0].url.startswith("/fichiers/")
     assert app.vue_dossier(lignes["doc-libre"].id).dossier.document.type_document == "memoire"
     with pytest.raises(ActionImpossible, match="dans un dossier"):
-        app.televerser_dossiers([("seul.png", page)], "these")
+        app.televerser_dossiers([("seul.png", page)])
 
 
 # ---------------------------------------------------------------- routes
@@ -216,12 +220,12 @@ def test_evenements_desactives(client):
 def test_formulaire_televersement_de_dossiers(client, app):
     simuler()
     page = sim.png()
-    r = client.post("/lots", data={"type_document": "these"},
+    r = client.post("/lots", data={},
                     files=[("dossiers", ("poc/TH/TH-07/001.png", page, "image/png")),
                            ("dossiers", ("poc/TH/TH-08/001.png", page, "image/png"))])
     assert r.status_code == 303 and r.headers["location"].startswith("/lots/")
     lot_id = r.headers["location"].rsplit("/", 1)[1]
-    assert [l.document_id for l in app.store.lignes_du_lot(lot_id)] == ["TH/TH-07", "TH/TH-08"]
+    assert [l.document_id for l in app.store.lignes_du_lot(lot_id)] == ["poc/TH/TH-07", "poc/TH/TH-08"]
     assert 'webkitdirectory' in client.get("/traiter").text
 
 
@@ -280,7 +284,7 @@ def test_plusieurs_buckets(app):
     assert [l.document.id for l in v.dossiers] == ["archives-mm/MM/MM-07", "archives-mm/MM/MM-08"]
     assert [l.document.id for l in app.balayer("manuel", "images").dossiers] == ["TH/TH-01"]
     # traitement : images lues dans le bon bucket ; balayage automatique de tous les buckets
-    simuler()
+    simuler(type_document=sim.type_doc("mémoire"))
     lot = app.lancer_selection(["archives-mm/MM/MM-07"], bucket="archives-mm")
     (ligne,) = app.store.lignes_du_lot(lot.id)
     d = app.store.dossier(ligne.id)

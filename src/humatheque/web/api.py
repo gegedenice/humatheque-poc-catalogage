@@ -137,6 +137,7 @@ class Resolution(BaseModel):
     auteur: str
     commentaire: str = ""
     provenance: str | None = None
+    type_document: Literal["these", "memoire"] | None = None
     service: Literal["alma", "sudoc"] | None = None
     exception: int | None = None
     ppn: str | None = None
@@ -155,9 +156,11 @@ def resoudre_ppns(request: Request, dossier_id: str, r: ChoixPpn) -> VueDossier:
 
 
 @routeur.post("/dossiers/{dossier_id}/resolutions/{type_}", response_model=VueDossier)
-def resoudre(request: Request, dossier_id: str, type_: Literal["provenance", "faux-positif", "ppn", "dewey",
+def resoudre(request: Request, dossier_id: str, type_: Literal["type", "provenance", "faux-positif", "ppn", "dewey",
                                                               "hors-outil", "notice-existante"], r: Resolution) -> VueDossier:
     a = _app(request)
+    if type_ == "type":
+        return a.choisir_type(dossier_id, r.type_document or "", r.auteur, r.commentaire)
     if type_ == "provenance":
         return a.choisir_provenance(dossier_id, r.provenance or "", r.auteur, r.commentaire)
     if type_ == "faux-positif":

@@ -181,7 +181,9 @@ def construire_parseur() -> argparse.ArgumentParser:
         else:
             c.add_argument("fichier")
             c.set_defaults(fonction=run_batch)
-        c.add_argument("--type", choices=["these", "memoire"], default="these")
+        # Facultatif : type connu de tous les documents ; sinon doctype-classifier (16/12)
+        c.add_argument("--type", choices=["these", "memoire"], default=None,
+                       help="type fourni (sinon déterminé d'après la page de titre)")
         c.add_argument("--fournisseur", default=None)
         c.add_argument("--notice", action="store_true", help="affiche les notices produites")
     return p

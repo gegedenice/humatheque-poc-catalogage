@@ -25,7 +25,7 @@
   {% else %}
   <form hx-post="/minio/lancer" hx-target="#bucket" hx-swap="outerHTML" class="flex flex-col gap-3">
     <input type="hidden" name="bucket" value="{{ vue.bucket }}">
-    <p class="text-[13px] text-sourdine"><span class="font-mono">{{ vue.bucket }}/{{ vue.prefixe }}</span> · {{ vue.dossiers | length }} dossier(s), {{ vue.dossiers | selectattr("nouveau") | list | length }} nouveau(x) · type déterminé par le dossier TH / MM</p>
+    <p class="text-[13px] text-sourdine"><span class="font-mono">{{ vue.bucket }}/{{ vue.prefixe }}</span> · {{ vue.dossiers | length }} dossier(s), {{ vue.dossiers | selectattr("nouveau") | list | length }} nouveau(x) · type déterminé d'après la page de titre</p>
     <ul class="max-h-80 overflow-y-auto -mx-1 px-1">
       {% for l in vue.dossiers %}{% set d = l.document %}
       <li class="flex items-center gap-3 py-2 border-b border-filet/70 {% if d.invalide and d.images %}text-sourdine{% endif %}">

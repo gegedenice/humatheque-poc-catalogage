@@ -2,10 +2,11 @@
 service compatible S3) ou un téléversement de dossiers.
 
 - un dossier = un document (ING-F-001, ING-F-002) ; ses images, triées par
-  nom de fichier ; identifiant = chemin du dossier (`TH/TH-01`) ;
-- le type de document vient du dossier parent `TH` ou `MM` (ING-F-009,
-  config/ingestion.yaml) ;
-- dossier sans image ou de type inconnu : document invalide (ING-F-008).
+  nom de fichier ; identifiant = chemin du dossier (`theses/CESOR/doc_01`) ;
+- le type de document (thèse / mémoire) ne vient plus du dossier : la première
+  étape du workflow le détermine d'après la page de titre (ING-F-009, décision
+  du 16/12) ;
+- dossier sans image : document invalide (ING-F-008).
 
 Les images du bucket sont désignées par une URI `s3://<bucket>/<clé>`, lue
 par le client S3 (aucune URL publique n'est supposée).
@@ -34,8 +35,7 @@ def _cfg() -> dict[str, Any]:
 
 
 class DocumentDetecte(BaseModel):
-    id: str = Field(description="chemin du dossier, ex. TH/TH-01")
-    type_document: str | None
+    id: str = Field(description="chemin du dossier, ex. theses/CESOR/doc_01")
     images: list[str] = Field(default_factory=list, description="URI ou chemins, triés par nom")
     invalide: str | None = Field(None, description="motif si le document est invalide (ING-F-008)")
 
@@ -44,14 +44,13 @@ def est_image(nom: str) -> bool:
     return PurePosixPath(nom).suffix.lower().lstrip(".") in _cfg()["extensions_images"]
 
 
-def constituer_documents(chemins: list[str], type_par_defaut: str | None = None,
-                         vers_image=lambda c: c) -> list[DocumentDetecte]:
-    """Regroupe des chemins de fichiers (relatifs, séparés par /) en documents.
+def constituer_documents(chemins: list[str], vers_image=lambda c: c) -> list[DocumentDetecte]:
+    """Regroupe des chemins de fichiers (relatifs, séparés par /) en documents : un dossier
+    qui contient des images est un document, identifié par son chemin. Le type (thèse /
+    mémoire) n'en dépend plus : il est déterminé par la première étape du workflow.
 
     Un chemin terminé par / désigne un dossier (marqueur S3 de dossier vide).
-    L'identifiant part du dossier de type (`TH/TH-01`) quand il existe.
     """
-    types = _cfg()["types_dossiers"]
     dossiers: dict[tuple[str, ...], list[str]] = defaultdict(list)
     for chemin in chemins:
         parties = tuple(p for p in chemin.split("/") if p)
@@ -61,29 +60,15 @@ def constituer_documents(chemins: list[str], type_par_defaut: str | None = None,
             dossier, fichier = parties[:-1], parties[-1] if parties else None
         if not dossier:
             continue
-        # Un marqueur de dossier de type (TH/) n'est pas un document.
-        if fichier is None and dossier[-1] in types:
-            continue
         dossiers[dossier]
         if fichier and est_image(fichier):
             dossiers[dossier].append(chemin)
 
-    documents = []
-    for dossier, images in sorted(dossiers.items()):
-        rang = max((i for i, p in enumerate(dossier[:-1]) if p in types), default=None)
-        if rang is not None:
-            ident, type_doc = "/".join(dossier[rang:]), types[dossier[rang]]
-        else:
-            ident, type_doc = "/".join(dossier), type_par_defaut
-        invalide = None
-        if not images:
-            invalide = "dossier sans image"
-        elif type_doc is None:
-            invalide = f"type de document inconnu (dossier parent attendu : {', '.join(types)})"
-        documents.append(DocumentDetecte(id=ident, type_document=type_doc, invalide=invalide,
-                                         images=[vers_image(c) for c in sorted(images, key=lambda c: c.rsplit("/", 1)[-1])]))
-    # Dossiers ne contenant que des sous-dossiers (TH/, poc/…) : pas des documents.
-    parents = {d.id.rsplit("/", 1)[0] for d in documents if "/" in d.id}
+    documents = [DocumentDetecte(id="/".join(dossier), invalide=None if images else "dossier sans image",
+                                 images=[vers_image(c) for c in sorted(images, key=lambda c: c.rsplit("/", 1)[-1])])
+                 for dossier, images in sorted(dossiers.items())]
+    # Dossiers ne contenant que des sous-dossiers (theses/, poc/…) : pas des documents.
+    parents = {"/".join(d.id.split("/")[:i]) for d in documents for i in range(1, d.id.count("/") + 1)}
     return [d for d in documents if not (d.invalide == "dossier sans image" and d.id in parents)]
 
 

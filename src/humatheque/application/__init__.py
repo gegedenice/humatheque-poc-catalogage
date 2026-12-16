@@ -40,7 +40,7 @@ from humatheque.workflow import ETAPES, Document, Dossier, Services, Workflow, s
 from humatheque.workflow import resolution as res
 
 LIBELLES_ETAPES = {
-    "extraction": "Extraction VLM", "provenance": "Provenance", "alma": "Vérification Alma",
+    "type": "Type de document", "extraction": "Extraction VLM", "provenance": "Provenance", "alma": "Vérification Alma",
     "sudoc": "Vérification Sudoc", "situation": "Notice à produire", "conversion": "Conversion",
     "idref_personnes": "IdRef personnes", "idref_organisations": "IdRef organismes",
     "dewey": "Classification Dewey", "generation": "Générateur UNIMARC",
@@ -319,8 +319,6 @@ class Application(Administration, AdministrationRegles, Studio, Prompts, Catalog
         docs = entree.documents if entree.source in ("minio", "dossiers") else [d for d in entree.documents if d]
         if not docs:
             raise ActionImpossible("aucun document à traiter")
-        if entree.types and len(entree.types) != len(docs):
-            raise ActionImpossible("un type par document attendu")
         from humatheque.extraction.fournisseurs import nom_fournisseur
 
         entree.fournisseur = nom_fournisseur(entree.fournisseur) or None
@@ -336,9 +334,10 @@ class Application(Administration, AdministrationRegles, Studio, Prompts, Catalog
                               "source": entree.source, "services": reglages_lot})
         self.store.creer_lot(lot)
         dossiers = []
-        types = entree.types or [entree.type_document] * len(docs)
-        for rang, (images, doc_id, type_doc) in enumerate(zip(docs, ids, types), start=1):
-            d = Dossier(id=_identifiant("D"), document=Document(id=doc_id, type_document=type_doc, images=images))
+        for rang, (images, doc_id) in enumerate(zip(docs, ids), start=1):
+            d = Dossier(id=_identifiant("D"), document=Document(
+                id=doc_id, type_document=entree.type_document, type_fourni=entree.type_document is not None,
+                images=images))
             self.store.enregistrer_dossier(d, lot.id, rang, "en_attente")
             dossiers.append(d.id)
         self.store.noter_ingestion("traitement", entree.declencheur, ids, {"documents": len(ids)}, lot.id)
@@ -418,6 +417,8 @@ class Application(Administration, AdministrationRegles, Studio, Prompts, Catalog
         """`statuts` : statut de la notice courante par dossier (store.statuts_notices)."""
         ind = Indicateurs(documents=len(dossiers))
         for ligne, d in dossiers:
+            t = d.document.type_document or ""
+            ind.par_type[t] = ind.par_type.get(t, 0) + 1
             repris = any(e.type == "resolution" for e in d.journal)
             if ligne.etat != "termine":
                 ind.en_cours += 1
@@ -460,9 +461,10 @@ class Application(Administration, AdministrationRegles, Studio, Prompts, Catalog
         tous = self.store.lots(limite, archives=etat == "archives")
         retenus = [l for l in tous
                    if (etat in ("", "archives") or (l.termine_le is None) == (etat == "en_cours"))
-                   and (not declencheur or l.declencheur == declencheur)
-                   and (not type_document or l.parametres.get("type_document") == type_document)]
+                   and (not declencheur or l.declencheur == declencheur)]
         resumes = [self._resume(l) for l in retenus]
+        if type_document:  # lots qui contiennent au moins un document de ce type (lots mixtes, 16/12)
+            resumes = [r for r in resumes if r.indicateurs.par_type.get(type_document)]
         return VueLots(lots=resumes, a_reprendre=sorted((r for r in resumes if not r.en_cours and r.indicateurs.en_attente),
                                            key=lambda r: -r.indicateurs.en_attente),
                        etat=etat, declencheur=declencheur, type_document=type_document,
@@ -694,7 +696,7 @@ class Application(Administration, AdministrationRegles, Studio, Prompts, Catalog
     @staticmethod
     def _journal_lot(lot: Lot, dossiers: list[tuple[Any, Dossier]]) -> list[LigneJournal]:
         j = [LigneJournal(horodatage=lot.cree_le, texte=f"lot ouvert : {lot.nb_documents} document(s), "
-                                                        f"{lot.parametres.get('type_document')}, "
+                                                        f"type {lot.parametres.get('type_document') or 'déterminé par document'}, "
                                                         f"fournisseur {lot.parametres.get('fournisseur')}")]
         fins = []
         for ligne, d in dossiers:
@@ -878,6 +880,9 @@ class Application(Administration, AdministrationRegles, Studio, Prompts, Catalog
             assert ligne is not None
             self.store.enregistrer_dossier(d, ligne.lot_id, ligne.rang, ligne.etat)
         return self.vue_dossier(dossier_id)
+
+    def choisir_type(self, dossier_id: str, valeur: str, auteur: str, commentaire: str = "") -> VueDossier:
+        return self._resolution(dossier_id, lambda d: res.choisir_type(d, valeur, auteur, commentaire), True)
 
     def choisir_provenance(self, dossier_id: str, valeur: str, auteur: str, commentaire: str = "") -> VueDossier:
         return self._resolution(dossier_id, lambda d: res.choisir_provenance(d, valeur, auteur, commentaire), True)
@@ -1169,7 +1174,7 @@ class Application(Administration, AdministrationRegles, Studio, Prompts, Catalog
     def lancer_selection(self, identifiants: list[str], fournisseur: str | None = None,
                          declencheur: str = "manuel", reglages: dict[str, dict[str, Any]] | None = None,
                          bucket: str | None = None) -> Lot:
-        """Traite une sélection de dossiers du bucket (ING-F-005) ; le type vient du dossier TH / MM."""
+        """Traite une sélection de dossiers du bucket (ING-F-005) ; le type de chaque document est déterminé par la première étape du workflow."""
         if not identifiants:
             raise ActionImpossible("aucun dossier sélectionné")
         par_id = {d.id: d for d in self._documents_du_depot(bucket)}
@@ -1188,17 +1193,17 @@ class Application(Administration, AdministrationRegles, Studio, Prompts, Catalog
             vue = self.balayer(declencheur, b["bucket"])
             if vue.erreur:
                 raise ActionImpossible(vue.erreur)
-            # Un dossier de type inconnu n'est pas traité automatiquement (il reste signalé)
-            nouveaux += [l.document for l in vue.dossiers if l.nouveau and l.document.type_document]
+            # Un dossier sans image est traité aussi : il s'arrête « document invalide » (ING-F-008)
+            nouveaux += [l.document for l in vue.dossiers if l.nouveau]
         if not nouveaux:
             return None
         admin = self.reglages_admin()
         return self._lot_de_documents(nouveaux, admin.fournisseur, "minio", declencheur, admin.reglages_services)
 
-    def televerser_dossiers(self, fichiers: list[tuple[str, bytes]], type_par_defaut: str,
-                            fournisseur: str | None = None, reglages: dict[str, dict[str, Any]] | None = None) -> Lot:
+    def televerser_dossiers(self, fichiers: list[tuple[str, bytes]], fournisseur: str | None = None,
+                            reglages: dict[str, dict[str, Any]] | None = None) -> Lot:
         """Téléversement d'une arborescence de dossiers : chaque dossier est un document,
-        le type vient d'un dossier parent TH / MM, à défaut du formulaire."""
+        dont le type est déterminé par la première étape du workflow."""
         if not fichiers:
             raise ActionImpossible("aucun fichier téléversé")
         racine = self.reglages.dossier_uploads / secrets.token_hex(6)
@@ -1212,19 +1217,14 @@ class Application(Administration, AdministrationRegles, Studio, Prompts, Catalog
             (racine / relatif).parent.mkdir(parents=True, exist_ok=True)
             (racine / relatif).write_bytes(contenu)
             chemins.append(relatif)
-        documents = ingestion.constituer_documents(chemins, type_par_defaut, vers_image=lambda c: str(racine / c))
+        documents = ingestion.constituer_documents(chemins, vers_image=lambda c: str(racine / c))
         if not documents:
             raise ActionImpossible("Aucun dossier contenant des images.")
         return self._lot_de_documents(documents, fournisseur, "dossiers", "manuel", reglages)
 
     def _lot_de_documents(self, documents: list[ingestion.DocumentDetecte], fournisseur: str | None, source: str,
                           declencheur: str, reglages: dict[str, dict[str, Any]] | None = None) -> Lot:
-        sans_type = [d.id for d in documents if d.type_document is None]
-        if sans_type:
-            raise ActionImpossible(f"type de document inconnu pour : {', '.join(sans_type)} "
-                                   "(dossier parent TH ou MM attendu)")
-        types = [d.type_document for d in documents]
-        return self.creer_lot(EntreeLot(type_document=types[0], types=types, fournisseur=fournisseur,
+        return self.creer_lot(EntreeLot(fournisseur=fournisseur,
                                         documents=[d.images for d in documents],
                                         identifiants=[d.id for d in documents], source=source,
                                         declencheur=declencheur, reglages_services=reglages or {}))

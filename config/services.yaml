@@ -13,6 +13,13 @@
 # Les sorties des services (code renvoyé → issue, alerte) sont dans
 # regles/services.yaml ; celles d'Alma et du Sudoc dans regles/decisions.yaml.
 
+# Type de document (décision du 16/12) : la première image du document est envoyée à
+# doctype-classifier ; `types` : code renvoyé (document_type) → type de l'application.
+# Le reste de la décision (low_confidence…) est dans l'étape « type » de pipeline.yaml.
+type_document:
+  route: /document-type
+  types: {thèse: these, mémoire: memoire}
+
 alma:
   routes: {these: /check/thesis, memoire: /check/dissertation}
   parametres:
@@ -97,6 +104,7 @@ dewey_encoder:                        # dewey-encoder (modèle affiné, décisio
 # donc le client Python) et sa configuration ci-dessus. Une nouvelle instance d'une API
 # connue s'ajoute dans l'interface ; une API au contrat différent demande un profil.
 profils:
+  doctype-classifier: {type: type_document, libelle: "doctype-classifier (OCR + classifieur)"}
   alma-checker:     {type: alma,  libelle: "alma-checker"}
   sudoc-checker:    {type: sudoc, libelle: "sudoc-checker"}
   idref-linker:     {type: idref, libelle: "idref-linker"}
@@ -105,6 +113,8 @@ profils:
 
 # Services livrés : adresse, clé, délai et seuil lus dans .env (attributs de Reglages).
 catalogue:
+  - {nom: doctype-classifier, profil: doctype-classifier, url: doctype_classifier_api_url,
+     cle: doctype_classifier_api_key}
   - {nom: alma-checker,     profil: alma-checker,     url: alma_checker_api_url, cle: alma_api_key}
   - {nom: sudoc-checker,    profil: sudoc-checker,    url: sudoc_checker_api_url}
   - {nom: idref-linker,     profil: idref-linker,     url: idref_qualinka_api_url, cle: idref_qualinka_api_key,

@@ -208,6 +208,9 @@ class AdministrationRegles:
         d = self._dossier(dossier_id)
         v: dict[str, Any] = {"type": d.document.type_document,
                              "ephe": ephe(d.provenance_manuelle or (d.provenance.valeur if d.provenance else None))}
+        if d.type_doc and not d.type_manuel:
+            v["type.document_type"] = d.type_doc.document_type
+            v["type.low_confidence"] = d.type_doc.valeur_low_confidence
         if d.alma:
             v["alma.status"] = d.corrections.get("alma", d.alma.statut)
         if d.sudoc:
@@ -219,11 +222,15 @@ class AdministrationRegles:
 
     def essayer_pipeline(self: "Application", valeurs: dict[str, Any]) -> Parcours:
         """Parcours du pipeline pour des valeurs saisies : `type`, `ephe` et `étape.variable`
-        (ex. `sudoc.status`). Chaque étape est évaluée jusqu'au premier arrêt."""
+        (ex. `sudoc.status`). Chaque étape est évaluée jusqu'au premier arrêt. L'étape
+        « type » (16/12) n'est évaluée que si l'une de ses variables est saisie : sinon le
+        type saisi est un type fourni, comme dans le workflow."""
         communes = {k: (valeurs.get(k) or None) for k in self.regles.communes}
         etapes, notice = [], None
         for nom, e in self.regles.etapes.items():
             propres = {k: (valeurs.get(f"{nom}.{k}") or None) for k in e.variables}
+            if nom == "type" and not any(propres.values()):
+                continue
             r = evaluer(self.regles, nom, {**communes, **propres})
             etapes.append(r)
             if r.resultat in ("conversion", "création"):

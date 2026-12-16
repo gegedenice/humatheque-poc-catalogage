@@ -35,7 +35,8 @@ Resultat = Literal["stop", "stop à reprendre", "conversion", "poursuite", "pour
 # Ordre des étapes du pipeline (décision du 11/11) : l'ordre du fichier fait foi à
 # l'intérieur de chaque groupe ; les groupes se suivent toujours dans cet ordre
 # (vérifications avant la notice à produire, enrichissements après, création à la fin).
-GROUPES_ETAPES: list[list[str]] = [["provenance", "alma", "sudoc"], ["idref", "dewey"], ["creation"]]
+# Le type de document (décision du 16/12) forme un groupe à lui seul, toujours en tête.
+GROUPES_ETAPES: list[list[str]] = [["type"], ["provenance", "alma", "sudoc"], ["idref", "dewey"], ["creation"]]
 
 RESULTATS: dict[str, str] = {
     "stop": "le traitement s'arrête : rien à faire (terminé)",
@@ -49,11 +50,16 @@ RESULTATS: dict[str, str] = {
 Valeurs = str | list[str]
 
 
+def _texte(x: Any) -> str:
+    """Valeur d'un nœud : un booléen YAML (true) s'écrit comme le code de l'API (« true »)."""
+    return ("true" if x else "false") if isinstance(x, bool) else str(x)
+
+
 def _valeurs(v: Any) -> Any:
     if v is None:
         return {}
     if isinstance(v, dict):
-        return {str(k): (str(x) if not isinstance(x, list) else [str(y) for y in x]) for k, x in v.items()}
+        return {str(k): ([_texte(y) for y in x] if isinstance(x, list) else _texte(x)) for k, x in v.items()}
     return v
 
 

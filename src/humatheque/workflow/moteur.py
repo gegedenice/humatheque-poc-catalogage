@@ -26,6 +26,7 @@ from humatheque.decision.provenance import provenance as deduire_provenance
 from humatheque.extraction import (
     ExtractionInvalide, ImageIllisible, ImageInaccessible, InferenceIndisponible, extraire,
 )
+from humatheque.extraction.images import lire as lire_image
 from humatheque.extraction.fournisseurs import FournisseurVLM
 from humatheque.generateur import GenerationEchec, Generateur, vers_winibw
 from humatheque.qualification import agreger
@@ -34,6 +35,7 @@ from humatheque.services.alma import verifier_alma
 from humatheque.services.dewey import classer
 from humatheque.services.idref import aligner_organisations, aligner_personne
 from humatheque.services.sudoc import lien_notice, lire_notice, verifier_sudoc
+from humatheque.services.type_document import classer_type
 from humatheque.regles.modeles import Regles
 from humatheque.nnt import RegistreNNT
 from humatheque.workflow.modeles import ETAPES, Dossier, Etape, ExceptionDossier, maintenant, ordre_etapes
@@ -62,6 +64,8 @@ class Services:
     sudoc: ClientService
     idref: ClientService
     dewey: ClientService
+    # doctype-classifier (décision du 16/12) ; None : non configuré ou désactivé (choix manuel)
+    type_document: ClientService | None = None
     seuil_dewey: float | None = None
     # Profil du service Dewey choisi (décision du 08/12) : clé de config/services.yaml
     # (`dewey` = dewey-classifier, `dewey_encoder` = dewey-encoder)
@@ -214,6 +218,52 @@ class Workflow:
         return Suite(False, routage, motif, statut)
 
     # ================================================================ étapes
+    def _etape_type(self, d: Dossier) -> Suite:
+        """Type de document (thèse / mémoire) d'après la page de titre (décision du 16/12) :
+        choix du catalogueur, sinon type fourni à la création, sinon doctype-classifier sur
+        la première image, puis l'étape « type » de pipeline.yaml (low_confidence…)."""
+        doc = d.document
+        if d.type_manuel:
+            doc.type_document = d.type_manuel
+            # Parcours du pipeline : le choix remplace l'arbre de l'étape (aucune valeur du service)
+            d.noter("type", "decision", {"etape": "type", "valeurs": {"type": d.type_manuel}, "regle": "choix_catalogueur",
+                                         "chemin": ["choix du catalogueur"], "resultat": "poursuite", "notice": None,
+                                         "motif": "type choisi par un catalogueur : "
+                                                  + {"these": "thèse", "memoire": "mémoire"}.get(d.type_manuel, d.type_manuel)})
+            return Suite()
+        if doc.type_fourni and doc.type_document:
+            d.noter("type", "decision", {"type": doc.type_document, "regle": "type_fourni"})
+            return Suite(statut="ignoree", motif=f"type fourni : {doc.type_document}")
+        doc.type_document = None
+        if self.services.type_document is None or "type_document" in self.services.inactifs:
+            return self._arret(issues.A_REPRENDRE, _cfg()["motifs"]["type_sans_service"])
+        if not doc.images:
+            d.alerter("document_invalide:dossier sans image")
+            return self._arret(issues.A_REPRENDRE, f"{_cfg()['motifs']['document_invalide']} : dossier sans image")
+        image = doc.images[0]
+        try:
+            octets = lire_image(image, reglages().http_timeout,
+                                lecteur_s3=self.services.lire_s3 if self.services.depot else None)
+        except ImageInaccessible as e:
+            raise _Incident("image_inaccessible", str(e), relancable=True) from e
+        res = self._appel(d, "type", classer_type, self.services.type_document, octets, image)
+        d.type_doc = res
+        d.noter("type", "decision", {"document_type": res.document_type, "type": res.type,
+                                     "probabilites": res.probabilites, "low_confidence": res.low_confidence,
+                                     "image": image, "modele": res.modele})
+        if res.type is None:  # code non prévu par config/services.yaml : jamais deviné
+            return self._arret(issues.A_REPRENDRE,
+                               f"{_cfg()['motifs']['type_inconnu']} « {res.document_type} »")
+        doc.type_document = res.type
+        r = self._issue(d, "type", self._valeurs(d, document_type=res.document_type,
+                                                 low_confidence=res.valeur_low_confidence))
+        p = res.probabilite
+        objet = f"{res.document_type} {p:.2f}" if p is not None else res.document_type
+        suite = self._appliquer(d, r, objet=objet)
+        if suite is not None:  # arrêt : le type n'est que proposé, à confirmer par le catalogueur
+            doc.type_document = None
+        return suite or Suite()
+
     def _etape_extraction(self, d: Dossier) -> Suite:
         decision = issues.A_REPRENDRE
         try:
@@ -529,11 +579,14 @@ def services_depuis_reglages(regles: Regles, fournisseur_vlm: str | None = None,
         if code in inactifs:
             return None
         s = resolus[code]
+        if code == "type_document" and not s.url:  # non configuré : le catalogueur choisit le type
+            return None
         return ClientService(s.nom, s.url, s.cle, s.delai)
 
     return Services(
         regles=regles,
         vlm=fournisseur(fournisseur_vlm or r.vlm_fournisseur, r),
+        type_document=client("type_document"),
         alma=client("alma"),
         sudoc=client("sudoc"),
         idref=client("idref"),

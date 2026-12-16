@@ -27,6 +27,22 @@ def _resoudre(d: Dossier, etape: str) -> None:
             e.resolue = True
 
 
+TYPES_DOCUMENT = ("these", "memoire")
+
+
+def choisir_type(d: Dossier, valeur: str, auteur: str, commentaire: str = "") -> Dossier:
+    """Type incertain, classifieur indisponible ou erreur constatée (décision du 16/12) : le
+    catalogueur choisit thèse ou mémoire ; tout reprend au type (l'extraction en dépend)."""
+    if valeur not in TYPES_DOCUMENT:
+        raise ResolutionImpossible(f"type « {valeur} » : choisir {' ou '.join(TYPES_DOCUMENT)}")
+    avant = d.document.type_document
+    _resoudre(d, "type")
+    d.type_manuel = valeur
+    d.noter("type", "resolution", {"type": valeur, "avant": avant, "commentaire": commentaire}, auteur)
+    d.reinitialiser_depuis("type")
+    return d
+
+
 def choisir_provenance(d: Dossier, valeur: str, auteur: str, commentaire: str = "") -> Dossier:
     """Provenance absente ou ambiguë : le catalogueur choisit EPHE ou hors EPHE ;
     le pipeline reprend à la provenance (Alma n'est rappelé que s'il la suit)."""

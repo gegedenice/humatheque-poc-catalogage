@@ -132,7 +132,7 @@ def test_provenance_ambigue_arret_puis_reprise(workflow):
     assert (d.routage, d.etape_arret) == ("à reprendre", "provenance")
     assert d.decision.situation == "Provenance › type = these ET ephe = absent OU ambigu"
     assert routes["alma"].call_count == 1 and not routes["sudoc"].called
-    assert d.ordre[:4] == ["extraction", "alma", "provenance", "sudoc"]
+    assert d.ordre[:5] == ["type", "extraction", "alma", "provenance", "sudoc"]
 
     choisir_provenance(d, "EPHE", auteur="catalogueur", commentaire="EPHE, section IV")
     workflow.executer(d)

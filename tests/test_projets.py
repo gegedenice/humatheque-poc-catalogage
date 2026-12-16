@@ -107,7 +107,8 @@ def test_services_du_projet(registre):
     assert all(s["actif"] for s in b.services_projet().values())
     with pytest.raises(ActionImpossible, match="http"):
         b.enregistrer_services_projet({"alma": {"actif": True, "url": "ftp://x"}}, "admin")
-    b.enregistrer_services_projet({"alma": {"actif": True, "url": "https://alma-bis.test"},
+    b.enregistrer_services_projet({"type_document": {"actif": True},
+                                   "alma": {"actif": True, "url": "https://alma-bis.test"},
                                    "sudoc": {"actif": True}, "idref": {"actif": True}, "dewey": {"actif": False}}, "admin")
     s = b.services_projet()
     assert s["alma"]["url_effective"] == "https://alma-bis.test" and not s["dewey"]["actif"]

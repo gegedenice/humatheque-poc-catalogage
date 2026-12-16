@@ -131,8 +131,10 @@ def test_mode1_vue_dossier_et_telechargements(app, image):
     (ligne,) = app.store.lignes_du_lot(lot.id)
     v = app.vue_dossier(ligne.id)
     assert v.etat == "termine" and v.titre == "Contribution à l'étude de la démocratie en Afrique"
-    assert [e.nom for e in v.etapes][:3] == ["extraction", "alma", "provenance"]
-    assert v.etapes[0].libelle == "Extraction VLM" and v.etapes[0].statut == "ok"
+    assert [e.nom for e in v.etapes][:4] == ["type", "extraction", "alma", "provenance"]
+    assert v.etapes[0].libelle == "Type de document" and v.etapes[0].statut == "ok"
+    assert v.etapes[1].libelle == "Extraction VLM" and v.etapes[1].statut == "ok"
+    assert v.dossier.document.type_document == "these" and v.dossier.type_doc.probabilites["thèse"] == 0.91
     champ = next(c for c in v.champs if c.champ == "title")
     assert champ.brut == EXTRACTION["title"] and champ.normalise.startswith("Contribution à")
     assert v.telechargements == {"Notice (ISO 2709)": "notice.mrc", "Notice (UNIMARC/XML)": "notice.xml"}

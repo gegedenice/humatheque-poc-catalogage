@@ -148,10 +148,10 @@ def verifier(regles: Regles) -> Rapport:
     rang = {e: i for i, g in enumerate(GROUPES_ETAPES) for e in g}
     noms = list(regles.etapes)
     for a, b in zip(noms, noms[1:]):
-        if rang.get(a, 0) > rang.get(b, 0):
+        if rang.get(a, 1) > rang.get(b, 1):
             signaler("erreur", "ordre_etapes", "pipeline.yaml", regles.etapes[b].libelle,
                      f"{regles.etapes[b].libelle} ne peut pas précéder {regles.etapes[a].libelle} "
-                     "(vérifications, puis IdRef et Dewey, puis création)")
+                     "(type de document, puis vérifications, puis IdRef et Dewey, puis création)")
     if "provenance" in noms:
         for nom in noms[:noms.index("provenance")]:
             if "ephe" in _variables_lues(regles.etapes[nom]):

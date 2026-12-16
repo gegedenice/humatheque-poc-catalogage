@@ -52,11 +52,18 @@ class ClientService:
             self._client.headers.update(entetes)
         self.timeout = timeout
 
-    def _executer(self, methode: str, url: str, payload: Any, json_attendu: bool) -> tuple[Any, Appel]:
-        appel = Appel(service=self.nom, methode=methode, url=url, requete=payload)
+    def _executer(self, methode: str, url: str, payload: Any, json_attendu: bool,
+                  fichiers: dict[str, tuple[str, bytes]] | None = None) -> tuple[Any, Appel]:
+        # Envoi multipart (fichiers) : la requête journalisée décrit le fichier, sans ses octets
+        trace = payload if fichiers is None else {
+            **(payload or {}), **{k: {"fichier": n, "octets": len(c)} for k, (n, c) in fichiers.items()}}
+        appel = Appel(service=self.nom, methode=methode, url=url, requete=trace)
         debut = time.monotonic()
         try:
-            r = self._client.request(methode, url, json=payload, timeout=self.timeout)
+            if fichiers is not None:
+                r = self._client.request(methode, url, data=payload, files=fichiers, timeout=self.timeout)
+            else:
+                r = self._client.request(methode, url, json=payload, timeout=self.timeout)
             appel.statut_http = r.status_code
             r.raise_for_status()
             donnees = r.json() if json_attendu else r.text
@@ -79,6 +86,10 @@ class ClientService:
 
     def post(self, route: str, payload: dict[str, Any]) -> tuple[Any, Appel]:
         return self._executer("POST", f"{self.base_url}{route}", payload, True)
+
+    def post_fichier(self, route: str, champ: str, nom: str, contenu: bytes) -> tuple[Any, Appel]:
+        """POST multipart/form-data d'un fichier (ex. image de la page de titre)."""
+        return self._executer("POST", f"{self.base_url}{route}", None, True, {champ: (nom, contenu)})
 
     def get_texte(self, url: str) -> tuple[str, Appel]:
         return self._executer("GET", url, None, False)
