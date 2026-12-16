@@ -12,6 +12,7 @@ ALMA_URL = "https://alma.test"
 SUDOC_URL = "https://sudoc.test"
 IDREF_URL = "https://idref.test"
 DEWEY_URL = "https://dewey.test"
+DOCTYPE_URL = "https://doctype.test"
 
 
 def fixture(nom: str) -> dict:
@@ -67,6 +68,20 @@ def dewey() -> dict:
     return fixture("dewey")
 
 
+def type_doc(document_type: str = "thèse", probabilite: float = 0.91, low_confidence: bool | None = None) -> dict:
+    """Réponse de doctype-classifier /document-type (README du service, 16/12)."""
+    autre = "mémoire" if document_type == "thèse" else "thèse"
+    r = {"document_type": document_type,
+         "probabilities": {document_type: probabilite, autre: round(1 - probabilite, 4)},
+         "clues": [{"ngram": "tora", "word": "doctorat", "label": "thèse", "contribution": 0.41},
+                   {"ngram": "maste", "word": "master", "label": "mémoire", "contribution": 0.12}],
+         "text": "UNIVERSITE ... THÈSE DE DOCTORAT ...",
+         "model": {"classifier": "Geraldine/these-memoire-classifier", "classifier_revision": "0707bf0",
+                   "ocr": "PleIAs/Pleias-OCR", "ocr_revision": "1b64b76", "sklearn": "1.10.0"}}
+    r["low_confidence"] = probabilite < 0.6 if low_confidence is None else low_confidence
+    return r
+
+
 # ---------------------------------------------------------------- scénario complet
 VLM = "https://vlm.test/v1/chat/completions"
 
@@ -119,6 +134,7 @@ def services(regles, fournisseur=None, registre_nnt=None):
         sudoc=ClientService("sudoc-checker", SUDOC_URL),
         idref=ClientService("idref-linker", IDREF_URL),
         dewey=ClientService("dewey-classifier", DEWEY_URL),
+        type_document=ClientService("doctype-classifier", DOCTYPE_URL),
         registre_nnt=registre_nnt or RegistreNNT(Path(tempfile.mkdtemp()) / "nnt.db"),
         projet="theses-memoires",
     )
@@ -131,12 +147,27 @@ def _orgs_acceptees() -> dict:
     return o
 
 
-def simuler(extraction=None, alma=None, sudoc=None, orgs=None, idref_statut="accepted"):
+def type_par_fichier(types: dict[str, str], defaut: str = "thèse"):
+    """Réponse de /document-type selon le nom du fichier envoyé (respx side_effect)."""
+    import httpx
+
+    def repondre(request):
+        for nom, t in types.items():
+            if f'filename="{nom}"'.encode() in request.content:
+                return httpx.Response(200, json=type_doc(t))
+        return httpx.Response(200, json=type_doc(defaut))
+    return repondre
+
+
+def simuler(extraction=None, alma=None, sudoc=None, orgs=None, idref_statut="accepted", type_document=None):
     """Monte les routes respx de tous les services (dans un contexte respx actif)."""
     import respx
 
     contenu = json.dumps(EXTRACTION if extraction is None else extraction, ensure_ascii=False)
     return {
+        "type": (respx.post(f"{DOCTYPE_URL}/document-type").mock(side_effect=type_document)
+                 if callable(type_document) else
+                 respx.post(f"{DOCTYPE_URL}/document-type").respond(json=type_document or type_doc())),
         "vlm": respx.post(VLM).respond(json={"choices": [{"message": {"content": contenu}}]}),
         "alma": respx.post(url__regex=rf"{ALMA_URL}/check/.*").respond(json=alma or globals()["alma"]()),
         "sudoc": respx.post(url__regex=rf"{SUDOC_URL}/check/.*").respond(json=sudoc or globals()["sudoc"]([])),

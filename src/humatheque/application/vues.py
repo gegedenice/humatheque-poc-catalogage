@@ -21,12 +21,12 @@ TypeDocument = Literal["these", "memoire"]
 class EntreeLot(BaseModel):
     """Paramètres d'un envoi (SPEC §3) : ils s'appliquent à tous les documents du lot."""
 
-    type_document: TypeDocument = "these"
+    type_document: TypeDocument | None = Field(
+        None, description="type fourni pour tous les documents (l'étape type ne le recalcule pas) ; "
+                          "vide : déterminé par doctype-classifier (décision du 16/12)")
     fournisseur: str | None = None
     documents: list[list[str]] = Field(description="un document = liste ordonnée d'images (URL ou chemins)")
     identifiants: list[str] | None = Field(None, description="identifiants des documents (chemin MinIO…)")
-    types: list[TypeDocument] | None = Field(
-        None, description="type par document (dossiers TH / MM du bucket) ; sinon type_document")
     source: str = "url"  # televersement | url | liste | minio | dossiers
     declencheur: str = "manuel"
     reglages_services: dict[str, dict[str, Any]] = Field(
@@ -56,6 +56,15 @@ class Indicateurs(BaseModel):
     # Validation (décision du 04/12) : notices créées ou converties validées ou non
     validees: int = 0
     a_valider: int = 0
+    # Type par document (décision du 16/12 : un lot peut mêler thèses et mémoires) ;
+    # « » : pas encore déterminé
+    par_type: dict[str, int] = Field(default_factory=dict)
+
+    @property
+    def libelle_types(self) -> str:
+        """« 3 thèse(s) · 1 mémoire(s) » (types non encore déterminés en dernier)."""
+        noms = {"these": "thèse(s)", "memoire": "mémoire(s)", "": "type à déterminer"}
+        return " · ".join(f"{self.par_type[t]} {noms[t]}" for t in noms if self.par_type.get(t))
 
     @property
     def termines(self) -> int:
@@ -239,7 +248,7 @@ class VueApercu(BaseModel):
     dossier_id: str
     lot_id: str
     document_id: str
-    type_document: str
+    type_document: str | None
     titre: str | None
     routage: str
     situation: str | None = None

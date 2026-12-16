@@ -3,8 +3,8 @@
 (`data/services.json`, commun à tous les projets, hors git).
 
 Un service a un **profil d'appel** (`profils` de config/services.yaml) qui donne son
-type, c'est-à-dire l'étape qu'il sert et donc le client Python (alma, sudoc, idref,
-dewey), et la configuration de ses appels (route, texte envoyé, paramètres, valeurs
+type, c'est-à-dire l'étape qu'il sert et donc le client Python (type_document, alma,
+sudoc, idref, dewey), et la configuration de ses appels (route, texte envoyé, paramètres, valeurs
 permises). Chaque projet choisit, pour chaque type, le service qu'il utilise. Aucune
 clé n'est saisie ni enregistrée ici : un service ajouté désigne seulement le nom de la
 variable de `.env` qui la porte.
@@ -23,7 +23,7 @@ from pydantic import BaseModel, Field
 
 from humatheque.config import Reglages, charger_yaml
 
-TYPES = {"alma": "Vérification Alma", "sudoc": "Vérification Sudoc", "idref": "Alignements IdRef",
+TYPES = {"type_document": "Type de document", "alma": "Vérification Alma", "sudoc": "Vérification Sudoc", "idref": "Alignements IdRef",
          "dewey": "Classification Dewey"}
 # Nom de variable de clé permis : une clé d'API, jamais un autre secret de .env (stockage…)
 VARIABLE_CLE = re.compile(r"^[A-Z][A-Z0-9_]*_API_KEY$")

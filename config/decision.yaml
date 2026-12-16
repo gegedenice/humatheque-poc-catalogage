@@ -3,4 +3,7 @@
 motifs:
   document_invalide: document invalide
   titre_absent: titre non extrait
+  # Étape type (décision du 16/12)
+  type_sans_service: "type de document à choisir : doctype-classifier non configuré ou désactivé pour ce projet"
+  type_inconnu: type de document renvoyé par doctype-classifier non prévu (config/services.yaml)
   seuil_sudoc: duplicate_threshold de sudoc-checker absent de config/services.yaml

@@ -10,7 +10,7 @@
         {% else %}{{ badge(d.routage or "terminé") }}{% if vue.exceptions_ouvertes %}<button type="button" data-cible="bilan" class="puce bg-decision-clair text-decision-fonce cursor-pointer hover:underline" title="Aller au bilan">{{ vue.exceptions_ouvertes }} point(s) à valider</button>{% endif %}{% endif %}
       </div>
       <p class="text-[13px] text-sourdine break-words">
-        <span class="font-mono">{{ d.document.id }}</span> · {{ "thèse" if d.document.type_document == "these" else "mémoire" }}
+        <span class="font-mono">{{ d.document.id }}</span> · {{ {"these": "thèse", "memoire": "mémoire"}.get(d.document.type_document, "type à déterminer") }}
         · traité le {{ d.cree_le | date("%d/%m/%Y %H:%M") }}
         · <span class="font-mono">{{ d.fournisseur_vlm or "-" }}</span>
         · spec <span class="font-mono">{{ d.version_spec or "-" }}</span>

@@ -64,9 +64,13 @@ Formulaire unique (mode 1 et mode 2) :
   Pour le téléversement, une option indique si les fichiers forment **un seul
   document multi-images** ou un document par fichier. Une URL isolée reste un
   document d'une image.
-- **Type de document** : `these` | `memoire`. Pour un document issu du bucket,
-  il est déterminé par le dossier parent `TH` ou `MM` (ING-F-009) et le champ
-  du formulaire est ignoré.
+- **Type de document** (`these` | `memoire`) : n'est **pas saisi** (décision du
+  16/12). La première étape du workflow le détermine d'après la page de titre
+  (§6, étape 0). L'emplacement du dossier dans le bucket (anciens dossiers `TH`
+  / `MM`) n'intervient plus. L'API (`EntreeLot.type_document`) et la CLI
+  (`--type`) gardent un **type fourni** facultatif pour tout un lot : l'étape
+  est alors sautée. Un lot peut mêler thèses et mémoires : sa répartition et le
+  filtre « type » de la page Lots se calculent sur ses documents.
 - **Provenance** : n'est **pas saisie**. Elle est déduite de
   `granting_institution` pour les thèses (§6, étape 2).
 - **Fournisseur VLM** : choix repris du POC, par défaut celui de `.env`.
@@ -100,8 +104,11 @@ mode 1. Les paramètres saisis s'appliquent à tous les documents du lot.
       └── MM-02/
   ```
 
-  Ordre des images : ordre lexicographique des noms de fichiers. L'identifiant
-  du document est son chemin (`TH/TH-01`).
+  Ordre des images : ordre lexicographique des noms de fichiers ; la première
+  est la page de titre (étape type). L'identifiant du document est son chemin
+  sous le préfixe (`TH/TH-01`, `theses/CESOR/doc_01`). Le nom des dossiers ne
+  donne plus le type (décision du 16/12) : tout dossier qui contient des
+  images est un document.
 - **Document incomplet ou invalide** (ING-F-008) : dossier sans image, image
   illisible, extraction ne renvoyant aucune métadonnée du schéma (page ne
   correspondant à rien) ou sans titre (décision du 05/11 : les vérifications
@@ -243,6 +250,29 @@ Restent en Python, fonctions pures, listes dans `config/texte_unimarc.yaml` :
 Ordre (cf. mindmap) ; chaque étape écrit `{statut, requete, reponse, duree, erreur}`
 dans le dossier :
 
+0. **Type de document** (décision du 16/12), avant l'extraction qui en dépend
+   (prompt `extraction_these` ou `extraction_memoire`, routes Alma et Sudoc).
+   La première image est envoyée à **doctype-classifier**
+   (`POST /document-type`, multipart `file` ; OCR Pleias-OCR puis classifieur
+   `Geraldine/these-memoire-classifier`, TF-IDF + régression logistique ; clé
+   facultative `DOCTYPE_CLASSIFIER_API_KEY`, en-tête `X-API-Key`). La table
+   `type_document.types` de `config/services.yaml` traduit le code renvoyé
+   (`thèse` → `these`, `mémoire` → `memoire`) ; un autre code n'est jamais
+   deviné : arrêt à reprendre. L'étape « type » de `pipeline.yaml` décide sur
+   `document_type` et `low_confidence` (seuil du serveur, 0,6) : par défaut
+   `low_confidence = true` → STOP à reprendre « type de document incertain
+   (thèse 0.55) », `false` → poursuite, sinon (réponse sans le champ) → STOP à
+   reprendre. Arrêté, le type reste **proposé**, non retenu. Le dossier garde
+   la réponse : probabilités, indices (n-grammes, regroupés par mot à
+   l'affichage, présentés comme une explication), texte OCR, révisions des
+   modèles, image envoyée. Pas d'appel quand le type est **choisi par un
+   catalogueur** (carte « Bilan » : type à choisir après un arrêt ou un
+   incident ; carte « Type de document » : « Corriger le type », qui reprend
+   tout le traitement) ou **fourni** à la création (API, CLI, dossiers
+   antérieurs au 16/12, dont le type venait du dossier `TH` / `MM`) : étape
+   ignorée « type fourni ». Service non configuré ou désactivé pour le projet :
+   arrêt à reprendre, le catalogueur choisit. Panne, page sans texte (422) :
+   incident ; le choix manuel reste possible.
 1. **Extraction VLM**, puis construction du contexte partiel. JSON invalide :
    statut `incident` et arrêt.
 2. **Provenance** (thèses uniquement ; un mémoire a la provenance `mémoire`).
@@ -389,8 +419,8 @@ traduction** (`academic_record_found`, `duplicate_found`, `printed_original`,
 `accepted`…). Plus de dictionnaire de faits, de règles nommées, d'états de
 vérification ni de distinction action / issue.
 
-- **Variables** : à toutes les étapes, `type` (`these`, `memoire` : dossier
-  S3 TH / MM ou choix à l'envoi) et `ephe` (`oui`, `non`, `absent`, `ambigu`,
+- **Variables** : à toutes les étapes, `type` (`these`, `memoire` : étape
+  « type », toujours en tête ; choix du catalogueur ; type fourni) et `ephe` (`oui`, `non`, `absent`, `ambigu`,
   d'après `granting_institution`, §6) ; puis celles de l'étape : `status`
   (Alma, Sudoc, IdRef, Dewey) et `thesis_state` (Sudoc). Les valeurs possibles
   sont déclarées par étape, d'après l'OpenAPI des services.
@@ -745,8 +775,10 @@ défaut sur la version générée.
       après (+) ou une sous-branche (⤷), on monte, descend, supprime ; les
       valeurs proposées sont les codes de l'API de l'étape ; **les étapes
       elles-mêmes se déplacent** (↑ ↓, décision du 11/11) à l'intérieur de
-      leur groupe : vérifications (provenance, Alma, Sudoc), puis
-      enrichissements (IdRef, Dewey), création toujours à la fin. L'ordre du
+      leur groupe : type de document toujours en tête (16/12), vérifications
+      (provenance, Alma, Sudoc), puis enrichissements (IdRef, Dewey), création
+      toujours à la fin. Au banc d'essai, l'étape type n'est évaluée que si
+      l'une de ses variables est saisie (sinon le type saisi est un type fourni). L'ordre du
       fichier est l'ordre d'exécution du workflow (noté dans le dossier,
       champ `ordre`). Le vérificateur refuse une étape qui teste `ephe` avant
       la provenance, et un mélange des groupes ;
@@ -1101,7 +1133,7 @@ Chaque étape se termine par `uv run pytest` vert. Services mockés avec `respx`
 | ING-F-005, ING-F-006 | §3, §3.1, §9 | intégrée |
 | ING-F-007 | §6 | déjà couverte |
 | ING-F-008 | §3.1 | intégrée |
-| ING-F-009 | §3 | intégrée (documents du bucket) |
+| ING-F-009 | §3, §6 | intégrée, modifiée le 16/12 : type d'après la page de titre (doctype-classifier), plus d'après le dossier `TH` / `MM` |
 | ING-T-001, VLM-T-001 | §5 | intégrée |
 | ING-T-002, VLM-T-002 | §5 | intégrée (la zone 330 reste `actif: false` dans les profils) |
 | ING-T-003, ING-T-004 | §3.1, §9, §10 | intégrée |

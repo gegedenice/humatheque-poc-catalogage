@@ -322,19 +322,21 @@ def test_deplacer_un_bloc_change_l_ordre_d_execution(client, app):
     est l'ordre d'exécution du workflow."""
     from humatheque.workflow.modeles import ordre_etapes
 
-    assert list(app.regles.etapes)[:3] == ["alma", "provenance", "sudoc"]
+    assert list(app.regles.etapes)[:4] == ["type", "alma", "provenance", "sudoc"]
     page = _txt(client.get("/admin/regles?onglet=pipeline"))
     assert "Monter l'étape Provenance" in page
     r = client.post("/admin/regles/etape/operation", data={"etape": "provenance", "operation": "monter", **AUTEUR})
     assert r.status_code == 303
-    assert list(app.regles.etapes)[:3] == ["provenance", "alma", "sudoc"]
-    assert ordre_etapes(list(app.regles.etapes))[1:4] == ["provenance", "alma", "sudoc"]
-    # hors de son groupe : refusé
+    assert list(app.regles.etapes)[:4] == ["type", "provenance", "alma", "sudoc"]
+    assert ordre_etapes(list(app.regles.etapes))[:5] == ["type", "extraction", "provenance", "alma", "sudoc"]
+    # hors de son groupe : refusé (le type de document reste en tête, 16/12)
+    with pytest.raises(ActionImpossible, match="groupe"):
+        app.deplacer_etape("type", "descendre", "C")
     with pytest.raises(ActionImpossible, match="groupe"):
         app.deplacer_etape("sudoc", "descendre", "C")
     with pytest.raises(ActionImpossible, match="groupe"):
         app.deplacer_etape("provenance", "monter", "C")
     app.deplacer_etape("dewey", "monter", "C")
-    assert list(app.regles.etapes)[3:] == ["dewey", "idref", "creation"]
+    assert list(app.regles.etapes)[4:] == ["dewey", "idref", "creation"]
     assert ordre_etapes(list(app.regles.etapes))[-4:] == ["dewey", "idref_personnes", "idref_organisations",
                                                            "generation"]

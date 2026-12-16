@@ -1,13 +1,13 @@
 {# Onglet « Services » : une carte par étape, dans l'ordre d'exécution ; résultat dans le
    pipeline, pièces renvoyées, puis requêtes et réponses brutes de l'étape (accordéon). #}
-{% from "_composants.html" import vide, lien_ppn, statut_etape %}
+{% from "_composants.html" import vide, lien_ppn, statut_etape, selecteur_catalogueur %}
 {% from "_macros_services.html" import table_alma, table_sudoc, ligne_provenance, appels %}
 {% set d = vue.dossier %}
 {% set couleurs = {"stop": "bg-auto-clair text-auto-fonce", "stop à reprendre": "bg-decision-clair text-decision-fonce",
                    "conversion": "bg-conversion-clair text-conversion-fonce", "poursuite": "bg-primaire-clair text-primaire-fonce",
                    "poursuite avec alerte": "bg-primaire-clair text-primaire-fonce", "poursuite à reprendre": "bg-decision-clair text-decision-fonce",
                    "création": "bg-auto-clair text-auto-fonce"} %}
-{% set titres = {"alma": "Alma", "provenance": "Provenance", "sudoc": "Sudoc", "idref": "IdRef", "dewey": "Dewey"} %}
+{% set titres = {"type": "Type de document", "alma": "Alma", "provenance": "Provenance", "sudoc": "Sudoc", "idref": "IdRef", "dewey": "Dewey"} %}
 {% set sous_etapes = {"idref": ["idref_personnes", "idref_organisations"]} %}
 {% set cartes = [] %}
 {% for e in vue.etapes %}{% set c = "idref" if e.nom.startswith("idref") else e.nom %}
@@ -31,8 +31,37 @@
 
   {% if not executees %}
     <p class="text-sm text-sourdine">Non exécutée{% if d.etape_arret %} : arrêt à l'étape {{ vue.bilan.etape_libelle if vue.bilan else d.etape_arret }}{% endif %}.</p>
-  {% elif ignorees|length == executees|length %}
+  {% elif ignorees|length == executees|length and c != "type" %}
     <p class="text-sm text-sourdine">Ignorée : {{ ignorees[0].motif or "étape non applicable" }}.</p>
+  {% elif c == "type" %}
+    {% set noms = {"these": "thèse", "memoire": "mémoire"} %}
+    {% set t = d.type_doc %}
+    <p class="text-sm">Type retenu : <strong>{{ noms.get(d.document.type_document, "à déterminer") }}</strong>
+      {% if not d.document.type_document and t and t.type %}<span class="text-xs">(proposé : {{ noms[t.type] }}, à confirmer)</span>{% endif %}
+      <span class="text-xs text-sourdine">· {% if d.type_manuel %}choisi par un catalogueur{% elif d.document.type_fourni %}fourni à la création{% else %}doctype-classifier, page de titre{% endif %}</span></p>
+    {% if t %}
+    <p class="text-xs flex flex-wrap items-center gap-2">
+      {% for k, v in t.probabilites.items() | sort(attribute="1", reverse=True) %}<span class="puce-contour">{{ k }} {{ "%.2f" | format(v) }}</span>{% endfor %}
+      {% if t.low_confidence %}<span class="puce bg-decision-clair text-decision-fonce" title="Meilleure probabilité sous le seuil du service : page à vérifier">incertain</span>
+      {% elif t.low_confidence is false %}<span class="puce bg-auto-clair text-auto-fonce">confiant</span>{% endif %}
+      <span class="text-sourdine">code <span class="font-mono">{{ t.document_type }}</span> · image <span class="font-mono break-all">{{ t.image.rsplit("/", 1)[-1] }}</span></span></p>
+    {% if t.indices %}
+    <div class="text-xs"><span class="text-sourdine">Indices (explication, pas une preuve) :</span>
+      {% for mot, classe, contribution in t.indices_par_mot %}<span class="puce-contour" title="contribution cumulée {{ '%.2f' | format(contribution) }}">{{ mot }} → {{ classe }}</span> {% endfor %}</div>
+    {% endif %}
+    {% if t.texte %}<details class="text-xs"><summary class="cursor-pointer text-sourdine">Texte lu par l'OCR</summary><pre class="whitespace-pre-wrap mt-1">{{ t.texte }}</pre></details>{% endif %}
+    {% if t.modele %}<p class="text-xs text-sourdine">{{ t.modele.classifier }} {{ (t.modele.classifier_revision or "")[:7] }} · {{ t.modele.ocr }} {{ (t.modele.ocr_revision or "")[:7] }}</p>{% endif %}
+    {% endif %}
+    {% if d.document.type_document and not d.cloture and d.etape_arret != "type" %}
+    <details class="text-xs"><summary class="cursor-pointer text-sourdine">Corriger le type (tout le traitement reprend)</summary>
+      <form method="post" action="/dossiers/{{ d.id }}/type" class="flex flex-wrap items-center gap-2 mt-2">
+        {% for v, l in noms.items() if v != d.document.type_document %}<label class="text-sm"><input type="radio" class="accent-primaire" name="valeur" value="{{ v }}" checked required> {{ l }}</label>{% endfor %}
+        <input class="champ champ-sm flex-1 min-w-40" name="commentaire" placeholder="commentaire (facultatif)">
+        <label class="text-xs text-sourdine flex items-center gap-2">Catalogueur {{ selecteur_catalogueur(auteur, catalogueurs, "champ champ-sm w-40") }}</label>
+        <button class="btn-principal btn-sm">Corriger et reprendre</button>
+      </form>
+    </details>
+    {% endif %}
   {% elif c == "alma" and d.alma %}
     <p class="text-xs text-sourdine">code <span class="font-mono">{{ d.alma.statut }}</span>{% if d.etat_alma and d.etat_alma != d.alma.statut %} · retenu <span class="font-mono">{{ d.etat_alma }}</span>{% endif %}{% if d.alma.ppn %} · PPN {{ lien_ppn(d.alma.ppn) }}{% endif %}{% if d.alma.motif %} · {{ d.alma.motif }}{% endif %}</p>
     {{ table_alma(d.alma) }}

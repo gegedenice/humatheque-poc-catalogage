@@ -56,13 +56,6 @@
     </div>
 
     <div class="grid gap-4 sm:grid-cols-2">
-      <fieldset>
-        <legend class="etiquette">Type de document</legend>
-        <div class="segmente" role="radiogroup">
-          <label><input type="radio" name="type_document" value="these" checked>Thèse</label>
-          <label><input type="radio" name="type_document" value="memoire">Mémoire</label>
-        </div>
-      </fieldset>
       <div>
         <label class="etiquette" for="fournisseur">Fournisseur VLM</label>
         <select class="champ champ-sm rounded-full" id="fournisseur" name="fournisseur">
@@ -75,7 +68,7 @@
       </div>
     </div>
     {{ parametres_avances(vue.reglables) }}
-    <p class="text-[13px] text-sourdine">La provenance (EPHE ou hors EPHE) n'est pas saisie : elle est déduite de l'établissement de soutenance. Pour un dossier TH / MM, le type vient du dossier.</p>
+    <p class="text-[13px] text-sourdine">Ni le type ni la provenance ne sont saisis : le type (thèse ou mémoire) est déterminé d'après la page de titre (première image), la provenance (EPHE ou hors EPHE) d'après l'établissement de soutenance.</p>
     <div class="flex justify-end">
       <button class="btn-principal btn-grand" type="submit" {% if vue.spec.nb_erreurs %}disabled title="La spécification contient des erreurs bloquantes"{% endif %}>
         <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>Lancer le traitement</button>

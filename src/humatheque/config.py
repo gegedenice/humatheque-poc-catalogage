@@ -46,6 +46,9 @@ class Reglages(BaseSettings):
     vlm_timeout: float = 180.0
 
     # Services
+    # Type de document (thèse / mémoire), première étape (décision du 16/12)
+    doctype_classifier_api_url: str = ""
+    doctype_classifier_api_key: SecretStr = SecretStr("")
     alma_checker_api_url: str = ""
     alma_api_key: SecretStr = SecretStr("")
     sudoc_checker_api_url: str = ""

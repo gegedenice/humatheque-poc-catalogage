@@ -85,7 +85,6 @@ def recharger_spec(request: Request, retour: Annotated[str, Form()] = "/"):
 @routeur.post("/lots")
 async def creer_lot(
     request: Request,
-    type_document: Annotated[str, Form()] = "these",
     fournisseur: Annotated[str, Form()] = "",
     url: Annotated[str, Form()] = "",
     liste_urls: Annotated[str, Form()] = "",
@@ -97,9 +96,8 @@ async def creer_lot(
     # Téléversement d'une arborescence (input webkitdirectory : nom = chemin relatif)
     arborescence = [(f.filename or "", await f.read()) for f in (dossiers or []) if f.filename]
     if arborescence:
-        if type_document not in ("these", "memoire"):
-            raise ActionImpossible(f"type de document inconnu : {type_document}")
-        lot = a.televerser_dossiers(arborescence, type_document, fournisseur or None,
+        # Type de chaque document : première étape du workflow (décision du 16/12)
+        lot = a.televerser_dossiers(arborescence, fournisseur or None,
                                     await _reglages_formulaire(request))
         return _rediriger(f"/lots/{lot.id}")
     fichiers = [(f.filename or "image", await f.read()) for f in (images or []) if f.filename]
@@ -111,9 +109,7 @@ async def creer_lot(
         documents, source = documents_depuis_liste(liste_urls), "liste"
     else:
         raise ActionImpossible("Indiquez des images : téléversement, URL ou liste d'URL.")
-    if type_document not in ("these", "memoire"):
-        raise ActionImpossible(f"type de document inconnu : {type_document}")
-    lot = a.creer_lot(EntreeLot(type_document=type_document, fournisseur=fournisseur or None,
+    lot = a.creer_lot(EntreeLot(fournisseur=fournisseur or None,
                                 documents=documents, source=source,
                                 reglages_services=await _reglages_formulaire(request)))
     if lot.mode == 1:
@@ -398,6 +394,13 @@ def telecharger(request: Request, dossier_id: str, fichier: str):
 def relancer(request: Request, dossier_id: str, depuis: Annotated[str, Form()] = ""):
     _app(request).relancer(dossier_id, depuis or None)
     return _rediriger(f"/dossiers/{dossier_id}")
+
+
+@routeur.post("/dossiers/{dossier_id}/type")
+def type_document(request: Request, dossier_id: str, valeur: Annotated[str, Form()],
+                  auteur: Annotated[str, Form()], commentaire: Annotated[str, Form()] = ""):
+    _app(request).choisir_type(dossier_id, valeur, _auteur(auteur), commentaire)
+    return _rediriger(f"/dossiers/{dossier_id}", auteur)
 
 
 @routeur.post("/dossiers/{dossier_id}/provenance")

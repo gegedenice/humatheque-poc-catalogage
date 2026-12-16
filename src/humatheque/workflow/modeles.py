@@ -10,7 +10,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import Any
 
-from pydantic import BaseModel, field_validator, Field
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from humatheque.contexte import Contexte
 from humatheque.conversion import NoticeConvertie
@@ -24,13 +24,15 @@ from humatheque.services.alma import ResultatAlma
 from humatheque.services.base import Appel
 from humatheque.services.dewey import ResultatDewey
 from humatheque.services.idref import AlignementIdref, AlignementOrganisations
+from humatheque.services.type_document import ResultatType
 
 SCHEMA_VERSION = 1
 
 # Étapes du workflow (cf. mindmap, SPEC §6), ordre par défaut ; l'ordre réel suit
-# regles/pipeline.yaml (ordre_etapes). Alma avant Sudoc (ALM-SUD-F-001).
+# regles/pipeline.yaml (ordre_etapes). Alma avant Sudoc (ALM-SUD-F-001). Le type de
+# document (thèse / mémoire) d'abord (décision du 16/12) : l'extraction en dépend.
 ETAPES = [
-    "extraction", "provenance", "alma", "sudoc", "situation", "conversion",
+    "type", "extraction", "provenance", "alma", "sudoc", "situation", "conversion",
     "idref_personnes", "idref_organisations", "dewey", "generation",
 ]
 # Étape du pipeline → étapes du workflow
@@ -48,8 +50,8 @@ def ordre_etapes(pipeline: list[str] | None = None) -> list[str]:
         noms = [e for e in p if e in g] + [e for e in g if e not in p]
         return [w for e in noms for w in _ETAPES_WORKFLOW.get(e, [e])]
 
-    verifs, enrichissements, _ = GROUPES_ETAPES
-    return ["extraction", *groupe(verifs), "situation", "conversion", *groupe(enrichissements), "generation"]
+    _, verifs, enrichissements, _ = GROUPES_ETAPES
+    return ["type", "extraction", *groupe(verifs), "situation", "conversion", *groupe(enrichissements), "generation"]
 
 # Statuts d'étape : a_faire, ok, ignoree, arret (décision du moteur ou exception
 # à trancher), et les statuts d'incident du §6.
@@ -126,8 +128,18 @@ class Assignation(BaseModel):
 
 class Document(BaseModel):
     id: str
-    type_document: str  # these | memoire
+    type_document: str | None = Field(None, description="these | memoire ; None : à déterminer (étape type)")
+    type_fourni: bool = Field(False, description="type donné à la création (API, CLI, dossier antérieur au "
+                                                 "16/12) : l'étape type ne le recalcule pas")
     images: list[str] = Field(default_factory=list, description="URL ou chemins, dans l'ordre")
+
+    @model_validator(mode="before")
+    @classmethod
+    def _dossier_anterieur(cls, v):
+        # Dossier enregistré avant le 16/12 : son type venait du dossier TH / MM, il est gardé
+        if isinstance(v, dict) and "type_fourni" not in v:
+            v = {**v, "type_fourni": v.get("type_document") is not None}
+        return v
 
 
 class Dossier(BaseModel):
@@ -141,6 +153,8 @@ class Dossier(BaseModel):
 
     etapes: dict[str, Etape] = Field(default_factory=lambda: {n: Etape(nom=n) for n in ETAPES})
 
+    type_doc: ResultatType | None = Field(None, description="réponse de doctype-classifier (décision du 16/12)")
+    type_manuel: str | None = Field(None, description="type choisi par un catalogueur")
     extraction: ResultatExtraction | None = None
     metadonnees: dict[str, Any] | None = None
     provenance: Provenance | None = None
@@ -176,6 +190,13 @@ class Dossier(BaseModel):
     assignation: Assignation | None = None
 
     _norm_routage = field_validator("routage", mode="before")(classmethod(lambda cls, v: _issue(v)))
+
+    @model_validator(mode="after")
+    def _etapes_completes(self):
+        # Dossier enregistré avant l'ajout d'une étape (type, 16/12) : l'étape est à faire
+        for n in ETAPES:
+            self.etapes.setdefault(n, Etape(nom=n))
+        return self
 
     def noter(self, etape: str, type_: str, detail: Any, auteur: str = "système") -> None:
         self.journal.append(Evenement(etape=etape, type=type_, detail=detail, auteur=auteur))

@@ -2,8 +2,9 @@
 # chacune un arbre de décision sur les codes renvoyés par l'API (sans
 # traduction). Fichier écrit par le studio (onglet « Pipeline »).
 # L'ordre des étapes est l'ordre d'exécution ; il se règle à l'intérieur de
-# chaque groupe : vérifications (provenance, alma, sudoc), puis idref et
-# dewey ; creation toujours en dernier.
+# chaque groupe : type de document toujours en tête (avant l'extraction),
+# vérifications (provenance, alma, sudoc), puis idref et dewey ; creation
+# toujours en dernier.
 #
 # Un nœud : si (ET entre variables, OU entre les valeurs d'une liste),
 # sauf (valeurs exclues), puis des sous-branches ou un résultat.
@@ -30,6 +31,27 @@ communes:
   - absent
   - ambigu
 etapes:
+  type:
+    libelle: Type de document
+    source: doctype-classifier (page de titre, première image), champs document_type et low_confidence
+    variables:
+      document_type:
+      - thèse
+      - mémoire
+      low_confidence:
+      - 'true'
+      - 'false'
+    branches:
+    - si:
+        low_confidence: 'true'
+      resultat: stop à reprendre
+      motif: type de document incertain
+    - si:
+        low_confidence: 'false'
+      resultat: poursuite
+    sinon:
+      resultat: stop à reprendre
+      motif: réponse du classifieur non prévue
   alma:
     libelle: Alma
     source: alma-checker, champ status

@@ -9,7 +9,7 @@
     <span class="w-2 h-2 rounded-full bg-auto"></span>Terminé{% if vue.lot.termine_le %} à {{ vue.lot.termine_le | date("%H:%M") }}{% endif %}</span>
   {% endif %}
   <span class="puce-contour">créé le {{ vue.lot.cree_le | date }}</span>
-  <span class="puce-contour">{{ vue.lot.nb_documents }} document(s) · {{ "thèses" if vue.lot.parametres.type_document == "these" else "mémoires" }}</span>
+  <span class="puce-contour">{{ vue.indicateurs.libelle_types or (vue.lot.nb_documents ~ " document(s)") }}</span>
   <span class="puce-contour">VLM {{ vue.lot.parametres.fournisseur }}</span>
   <span class="puce-contour">déclencheur : {{ vue.lot.declencheur }}</span>
   {% for service, params in (vue.lot.parametres.services or {}).items() %}{% for p, v in params.items() %}

@@ -24,7 +24,7 @@ def test_chargement_regles_reelles(regles):
     assert regles.notices["these-originale-imprimee"].fichier == "notice/these-originale-imprimee.yaml"
     assert regles.profils["memoire-original-imprime"].rendus == {"personne": "ppn_sinon_nom_prenom",
                                                                   "organisme": "ppn_sinon_forme"}
-    assert list(regles.etapes) == ["alma", "provenance", "sudoc", "idref", "dewey", "creation"]
+    assert list(regles.etapes) == ["type", "alma", "provenance", "sudoc", "idref", "dewey", "creation"]
     assert regles.etapes["alma"].variables["status"][0] == "academic_record_found"
     assert regles.etapes["sudoc"].sinon.resultat == "stop à reprendre"
     assert regles.variables["auteur"].type == "personne" and regles.variables["directeur"].liste
