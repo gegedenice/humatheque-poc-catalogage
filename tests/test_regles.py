@@ -28,7 +28,8 @@ def test_chargement_regles_reelles(regles):
     assert regles.etapes["alma"].variables["status"][0] == "academic_record_found"
     assert regles.etapes["sudoc"].sinon.resultat == "stop à reprendre"
     assert regles.variables["auteur"].type == "personne" and regles.variables["directeur"].liste
-    assert not regles.variables["numero_nnt"].disponible
+    nnt = regles.variables["numero_nnt"]
+    assert nnt.disponible and nnt.debut == 6000 and nnt.si == {"type": "these", "ephe": "oui"}
     assert len(regles.empreinte) == 12 and regles.version.endswith(regles.empreinte)
     z = regles.profils["these-originale-imprimee"].zones[0]
     assert (z.id, z.zone, z.trace, z.statut, z.indicateurs) == ("008", "008", "008 (these-originale-imprimee)", "validée", None)
@@ -48,9 +49,10 @@ def test_aucune_erreur_et_cas_tombant_dans_sinon(regles):
     ]
     assert {c.code for c in r.constats if c.gravite == "info"} == {"variable_inutilisee", "cas_sinon",
                                                                    "conversion_sans_script"}
-    # Conversions sans script (03/12) : copie de la notice source, signalée
+    # Conversions sans script (03/12) : copie de la notice source, signalée ; les thèses
+    # ont toutes leur script depuis le 16/12, reste le mémoire
     assert sorted(c.ligne for c in r.constats if c.code == "conversion_sans_script") == [
-        "memoire-original-imprime", "these-originale-imprimee"]
+        "memoire-original-imprime"]
 
 
 def test_empreinte_stable_et_sensible(regles_fabriquees):

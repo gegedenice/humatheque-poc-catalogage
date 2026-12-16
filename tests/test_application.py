@@ -334,7 +334,8 @@ def test_notice_convertie_editable(app, image):
     (ligne,) = app.store.lignes_du_lot(lot.id)
     n = app.vue_notice(ligne.id)
     assert (n.version, n.source, n.profil) == (1, "convertie", "these-originale-imprimee")
-    assert "001 229969437" in n.texte
+    # Script électronique → originale : 001 retirée, NNT de la source (029) conservé
+    assert "001 229969437" not in n.texte and "029 ##$aFR$b2017EHES0033" in n.texte
 
 
 def test_identifiant_document_par_url():

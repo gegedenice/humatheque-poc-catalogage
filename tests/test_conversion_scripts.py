@@ -1,6 +1,7 @@
 """Scripts de conversion (décision du 03/12) : regles/conversions/*.yaml, transposition
 UNIMARC du script Abes AReproTheseOaAa (thèse électronique → reproduction imprimée) et
-script déduit (thèse originale imprimée → reproduction)."""
+scripts déduits (originale → reproduction, électronique → originale, reproduction →
+originale, microfiche → reproduction, microfiche → originale)."""
 
 import html
 
@@ -57,7 +58,70 @@ def test_choix_du_script(regles):
         == "these-electronique-vers-reproduction"
     assert choisir(regles.conversions, TR, {"ephe": "non", "status": "duplicate_found",
                                             "thesis_state": "printed_original"}).id == "these-originale-vers-reproduction"
-    assert choisir(regles.conversions, TO, {"ephe": "oui", "status": "electronic_only"}) is None
+    assert choisir(regles.conversions, TO, {"ephe": "oui", "status": "electronic_only"}).id \
+        == "these-electronique-vers-originale"
+
+
+# Les six branches « conversion » des thèses dans pipeline.yaml ont chacune leur script
+@pytest.mark.parametrize("notice, faits, script", [
+    (TR, {"status": "electronic_only", "ephe": "non"}, "these-electronique-vers-reproduction"),
+    (TO, {"status": "electronic_only", "ephe": "oui"}, "these-electronique-vers-originale"),
+    (TR, {"status": "duplicate_found", "thesis_state": "printed_original", "ephe": "non"},
+     "these-originale-vers-reproduction"),
+    (TO, {"status": "duplicate_found", "thesis_state": "printed_reproduction", "ephe": "oui"},
+     "these-reproduction-vers-originale"),
+    (TR, {"status": "duplicate_found", "thesis_state": "microfiche_reproduction", "ephe": "non"},
+     "these-microfiche-vers-reproduction"),
+    (TO, {"status": "duplicate_found", "thesis_state": "microfiche_reproduction", "ephe": "oui"},
+     "these-microfiche-vers-originale"),
+])
+def test_un_script_par_branche_de_conversion(regles, notice, faits, script):
+    s = choisir(regles.conversions, notice, {"type": "these", **faits})
+    assert s is not None and s.id == script and s.notice == notice
+
+
+REPRO = "\n".join([
+    "001 999", "100 0#$a2005", "105 ##$ay   va  00|yy", "181 ##$P01$ctxt", "182 ##$P01$cn", "183 ##$P01$anga",
+    "214 #2$aLille$cANRT$d2005", "215 ##$a350 p.$d30 cm", "328 #0$zReproduction de$bThèse$eParis, EPHE$d1998",
+    "455 ##$0123456789", "702 #1$aX$4727"])
+MICRO = "\n".join([
+    "001 888", "105 ##$ay   ma  00|yy", "115 ##$a...", "181 ##$P01$ctxt", "182 ##$P01$ch", "183 ##$P01$ahdz",
+    "215 ##$a4 microfiches$d105 x 148 mm", "328 #0$bThèse$eParis, EPHE$d1998", "325 ##$aReproduction ANRT"])
+
+
+def test_reproduction_vers_originale(regles):
+    r = appliquer(regles.conversions["these-reproduction-vers-originale"], REPRO, "999",
+                  nnt=lambda: "1998EPHE6000")
+    lignes = r["texte"].splitlines()
+    assert "029 ##$aFR$b1998EPHE6000" in lignes and "105 ##$ay   ma  00|yy" in lignes
+    assert "328 #0$bThèse$eParis, EPHE$d1998" in lignes and "701 #1$aX$4727" in lignes
+    assert not any(l[:3] in ("001", "455") for l in lignes) and "215 ##$a350 p.$d30 cm" in lignes
+    assert "214 #1$d[À COMPLÉTER : Année de soutenance]" in lignes
+
+
+def test_microfiche_vers_reproduction_et_originale(regles):
+    r = appliquer(regles.conversions["these-microfiche-vers-reproduction"], MICRO, "888")
+    lignes = r["texte"].splitlines()
+    assert {"182 ##$P01$cn", "183 ##$P01$anga", "455 ##$0888", "105 ##$ay   va  00|yy"} <= set(lignes)
+    assert "328 #0$zReproduction de$bThèse$eParis, EPHE$d1998" in lignes
+    assert not any(l.startswith(("115 ", "182 ##$P01$ch", "215 ##$a4 microfiches")) for l in lignes)
+    assert any("325" in v for v in r["verifications"])
+    appele = []
+    r = appliquer(regles.conversions["these-microfiche-vers-originale"], MICRO, "888",
+                  nnt=lambda: appele.append(1) or "1998EPHE6001")
+    lignes = r["texte"].splitlines()
+    assert "029 ##$aFR$b1998EPHE6001" in lignes and appele == [1]
+    assert "328 #0$bThèse$eParis, EPHE$d1998" in lignes and "105 ##$ay   ma  00|yy" in lignes
+    assert "182 ##$P01$cn" in lignes and not any(l.startswith("455 ") for l in lignes)
+
+
+def test_electronique_vers_originale_sans_nnt(regles):
+    """Source sans 029 et NNT non attribuable : zone omise, point à vérifier (jamais inventée)."""
+    r = appliquer(regles.conversions["these-electronique-vers-originale"],
+                  "001 1\n200 1#$aTitre$bRessource électronique\n856 4#$uhttp://x", "1", nnt=lambda: None)
+    lignes = r["texte"].splitlines()
+    assert lignes[0].startswith("100 ") and "200 1#$aTitre" in lignes and not any(l[:3] in ("029", "856") for l in lignes)
+    assert any(v.startswith("029 : NNT non attribué") for v in r["verifications"])
 
 
 def test_script_abes_sur_une_vraie_notice(regles):

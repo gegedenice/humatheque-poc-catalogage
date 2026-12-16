@@ -84,6 +84,7 @@ class ResultatsServices(BaseModel):
         default_factory=dict, description="champ → alignement par élément, dans l'ordre")
     organisations: AlignementOrganisations | None = None
     dewey_code: str | None = None
+    numero_nnt: str | None = Field(None, description="numéro du registre NNT attribué au dossier (décision du 16/12)")
 
 
 def _ppn(a: AlignementIdref | None) -> tuple[str | None, str | None]:
@@ -164,6 +165,7 @@ def construire(metadonnees: dict[str, Any], type_document: str,
     ctx["volumaison"] = vol["sans_volume"] if ctx["volume"] is None else vol["avec_volume"]
     ctx["code_etab"] = reglages().code_etab
     ctx["dewey"] = res.dewey_code
+    ctx["numero_nnt"] = res.numero_nnt
 
     # --- Caractère $ dans une valeur (casserait le format WinIBW)
     for champ, chaine in _chaines(ctx):

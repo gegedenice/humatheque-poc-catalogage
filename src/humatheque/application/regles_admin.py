@@ -349,7 +349,8 @@ class AdministrationRegles:
             from humatheque.contexte import ResultatsServices
 
             res = ResultatsServices(personnes=d.idref_personnes, organisations=d.idref_organisations,
-                                    dewey_code=d.dewey.code if d.dewey else None)
+                                    dewey_code=d.dewey.code if d.dewey else None,
+                                numero_nnt=str(d.nnt.numero) if d.nnt else None)
             variables = variables_profil(construire(d.metadonnees, d.document.type_document, res).valeurs,
                                          self.regles)
             source = f"dossier {d.document.id}"
@@ -397,7 +398,8 @@ class AdministrationRegles:
                 if not (d.notice_texte and d.metadonnees and profil in self.regles.notices):
                     continue
                 res = ResultatsServices(personnes=d.idref_personnes, organisations=d.idref_organisations,
-                                        dewey_code=d.dewey.code if d.dewey else None)
+                                        dewey_code=d.dewey.code if d.dewey else None,
+                                numero_nnt=str(d.nnt.numero) if d.nnt else None)
                 variables = variables_profil(construire(d.metadonnees, d.document.type_document, res).valeurs,
                                              self.regles)
                 apres = vers_winibw(generer(self.regles, profil, variables))

@@ -147,7 +147,7 @@ def test_variables_du_profil(regles):
     assert [d["nom"] for d in v["directeur"]] == ["La Roche"]  # liste
     assert v["etablissement"]["forme"] == "École pratique des hautes études"
     assert (v["code_etab"], v["volumaison"]) == ("EPHE", "1 volume")
-    assert "numero_nnt" not in v and "partenaire" not in v     # disponible: false
+    assert v["numero_nnt"] is None and "partenaire" not in v   # numéro attribué à la génération ; disponible: false
 
 
 def test_contexte_valeurs():
@@ -171,7 +171,7 @@ def test_contexte_valeurs():
     assert [r["ppn"] for r in c["reviewers"]] == [None, "P2"]  # low_confidence : pas de PPN
     assert c["jury_president"] == [] and c["doctoral_school"] is None
     assert (c["volumaison"], c["code_etab"], c["dewey"]) == ("1 volume", "EPHE", "320")
-    assert "numero_nnt" not in c  # variable indisponible : pas de bouchon
+    assert c["numero_nnt"] is None  # attribué par le registre à la génération, jamais un bouchon
 
 
 def test_contexte_alertes_et_journal():

@@ -442,6 +442,9 @@ def test_archiver_desarchiver_supprimer_lot(client, app):
     page = html.unescape(client.get(lot).text)
     assert "2 notice(s) à valider" in page and "Valider en lot" in page
     # Validation groupée : une notice avec alerte reste à valider une par une
+    for ligne, d in app.store.dossiers_du_lot(lot_id):
+        d.alertes = ["defense_year:annee_invalide:vers 1998"]
+        app.store.enregistrer_dossier(d, ligne.lot_id, ligne.rang, ligne.etat)
     r = client.post(f"{lot}/valider-notices", data={"auteur": "Alice"})
     assert r.status_code == 303 and "validees=0" in r.headers["location"]
     assert "Laissées à valider une par une : 2 alerte" in html.unescape(client.get(r.headers["location"]).text)

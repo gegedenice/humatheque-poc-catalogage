@@ -35,8 +35,7 @@ zones:
     - variable: code_etab
     - variable: numero_nnt
   priorite: 1
-  à_valider: true
-  remarque: source des numéros incrémentaux non définie
+  remarque: numero_nnt attribué par le registre NNT de l'instance, à partir de 6000, thèses de l'EPHE seulement (décision du 16/12)
 - id: '100'
   zone: '100'
   libelle: Données générales de traitement

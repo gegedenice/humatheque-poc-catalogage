@@ -40,6 +40,7 @@ THESE_ORIGINALE_EPHE = {
     "language": "fre",
     "abstract": None,
     "code_etab": "EPHE",
+    "numero_nnt": "6000",  # registre NNT (décision du 16/12)
     "dewey": "320",
 }
 

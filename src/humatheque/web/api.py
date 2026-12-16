@@ -337,6 +337,15 @@ class ServicesProjet(BaseModel):
     auteur: str
 
 
+@routeur.get("/admin/nnt")
+def registre_nnt(request: Request, limite: int = 200) -> list[dict]:
+    """NNT attribués (registre de l'instance, décision du 16/12), les plus récents d'abord."""
+    from humatheque.nnt import RegistreNNT
+
+    r = _app(request).reglages
+    return [a.model_dump(mode="json") for a in RegistreNNT(r.racine / "data" / "nnt.db").liste(limite)]
+
+
 @routeur.get("/admin/services")
 def services_declares(request: Request) -> dict:
     """Services déclarés (communs aux projets) et choix du projet courant."""

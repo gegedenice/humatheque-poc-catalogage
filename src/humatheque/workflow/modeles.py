@@ -18,6 +18,7 @@ from humatheque.decision.moteur import Decision
 from humatheque.decision.provenance import Provenance
 from humatheque.extraction import ResultatExtraction
 from humatheque.generateur.modeles import Notice
+from humatheque.nnt import AttributionNNT
 from humatheque.qualification import Qualification
 from humatheque.services.alma import ResultatAlma
 from humatheque.services.base import Appel
@@ -157,6 +158,7 @@ class Dossier(BaseModel):
     idref_personnes: dict[str, list[AlignementIdref | None]] = Field(default_factory=dict)
     idref_organisations: AlignementOrganisations | None = None
     dewey: ResultatDewey | None = None
+    nnt: AttributionNNT | None = Field(None, description="NNT attribué (registre de l'instance, décision du 16/12)")
     contexte: Contexte | None = None
     notice: Notice | None = None
     notice_texte: str | None = None

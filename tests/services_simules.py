@@ -102,9 +102,13 @@ def png() -> bytes:
     return buf.getvalue()
 
 
-def services(regles, fournisseur=None):
-    """Services du workflow pointant vers les URL simulées."""
+def services(regles, fournisseur=None, registre_nnt=None):
+    """Services du workflow pointant vers les URL simulées ; registre NNT temporaire."""
+    import tempfile
+    from pathlib import Path
+
     from humatheque.extraction.fournisseurs import FournisseurOpenAICompatible
+    from humatheque.nnt import RegistreNNT
     from humatheque.services import ClientService
     from humatheque.workflow import Services
 
@@ -115,6 +119,8 @@ def services(regles, fournisseur=None):
         sudoc=ClientService("sudoc-checker", SUDOC_URL),
         idref=ClientService("idref-linker", IDREF_URL),
         dewey=ClientService("dewey-classifier", DEWEY_URL),
+        registre_nnt=registre_nnt or RegistreNNT(Path(tempfile.mkdtemp()) / "nnt.db"),
+        projet="theses-memoires",
     )
 
 

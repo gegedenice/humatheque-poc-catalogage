@@ -19,8 +19,7 @@ Deux modes sur le même moteur :
 
 **Hors v1** : règles de conversion des notices Sudoc existantes autres que
 celles qui ont un script (§7 ; sans script, la notice source est reprise telle
-quelle comme notice convertie), numéros
-NNT réels (bouchon), création de notices d'autorité, écriture dans le Sudoc,
+quelle comme notice convertie), création de notices d'autorité, écriture dans le Sudoc,
 Alma ou Orion, annotation et export de jeux de données (restent dans le POC).
 
 ## 2. Arborescence
@@ -225,9 +224,19 @@ Restent en Python, fonctions pures, listes dans `config/texte_unimarc.yaml` :
     - `titre_classement` ;
     - `volumaison` : `volume` null donne « 1 volume » ; `volume` non null donne « ? volumes » ;
     - `code_etab` = constante `EPHE` (configuration `CODE_ETAB`).
-- **Variables indisponibles** (`disponible: false` dans `variables.yaml`, par
-  exemple `numero_nnt`) : le contexte ne les fournit pas ; les sous-zones qui
-  les utilisent sont omises.
+    - `numero_nnt` (décision du 16/12) : numéro incrémental attribué par le
+      **registre NNT de l'instance** (`data/nnt.db`, commun à tous les projets),
+      à partir de `debut` (6000), une seule fois par dossier (relance et
+      régénération gardent le numéro ; si l'année change, le NNT est recomposé),
+      et seulement si la condition `si` de `variables.yaml` est remplie
+      (`type = these` ET `ephe = oui`) et que l'année de soutenance est lue
+      (4 chiffres ; sinon alerte `nnt:annee_absente`, 029 omise). Attribution
+      paresseuse : à la génération d'un modèle qui utilise `numero_nnt` ou à
+      l'ajout d'une 029 `{nnt}` par un script de conversion ; jamais par les
+      aperçus du studio. Journal : événement `nnt` ; liste :
+      `GET /api/v1/admin/nnt`. Exemple : 029 ##$aFR$b2004EPHE6000.
+- **Variables indisponibles** (`disponible: false` dans `variables.yaml`) : le
+  contexte ne les fournit pas ; les sous-zones qui les utilisent sont omises.
 
 ## 6. Workflow d'un document
 
@@ -451,7 +460,10 @@ vérification ni de distinction action / issue.
     Le pipeline choisit la notice cible ; le script retenu est le premier dont
     la notice cible et les valeurs `quand` (type, ephe, status, thesis_state)
     correspondent à la décision. `{ppn_source}` reprend le PPN de la notice
-    source ; `{a_completer: libellé}` laisse un repère « [À COMPLÉTER : …] »
+    source ; `{nnt}` (029 d'une cible originale) prend le NNT du registre,
+    attribué seulement si la ligne est ajoutée (une 029 de la source est
+    gardée), sinon la ligne est omise avec un point à vérifier ;
+    `{a_completer: libellé}` laisse un repère « [À COMPLÉTER : …] »
     dans la notice (jamais de valeur inventée) et un point à compléter au
     dossier. Chaque opération qui change la notice est journalisée (avant /
     après). Scripts livrés :
@@ -459,7 +471,17 @@ vérification ni de distinction action / issue.
       these-reproduction-imprimee) : script Abes `AReproTheseOaAa` transposé à
       l'UNIMARC (validé) ;
     - `these-originale-vers-reproduction` (originale imprimée, `ephe = non` →
-      these-reproduction-imprimee) : déduit du précédent, **à valider**.
+      these-reproduction-imprimee) : déduit du précédent, **à valider** ;
+    - `these-electronique-vers-originale` (électronique, `ephe = oui` →
+      these-originale-imprimee), `these-reproduction-vers-originale`
+      (reproduction imprimée, `ephe = oui`), `these-microfiche-vers-reproduction`
+      (microfiche, `ephe = non`) et `these-microfiche-vers-originale`
+      (microfiche, `ephe = oui`, cas improbable) : déduits (décision du 16/12),
+      **à valider**. Chaque branche « conversion » des thèses a son script.
+
+    Motif d'arrêt : « … : notice source PPN (lien), profil ‹libellé du script›
+    (‹notice cible›) », soit source → cible (sans script : code sudoc-checker
+    `thesis_state` ou `status` → notice cible).
 
     Sans script pour le cas, copie de la notice source avec l'alerte
     `conversion_non_implementee` (signalée par le vérificateur,
@@ -1051,9 +1073,8 @@ Chaque étape se termine par `uv run pytest` vert. Services mockés avec `respx`
    `thesis_state` absent → incident.
    « Thèse EPHE absente du Sudoc » produit une notice ; « Notice déjà dans
    Alma » s'arrête avec le PPN Alma ; « Thèse EPHE, notice électronique au
-   Sudoc » produit une notice convertie
-   identique à la source, avec l'alerte `conversion_non_implementee`, et
-   s'arrête ; une provenance ambiguë arrête (à reprendre) puis reprend après
+   Sudoc » produit une notice convertie par le script
+   `these-electronique-vers-originale` (029 de la source gardée) et s'arrête ; une provenance ambiguë arrête (à reprendre) puis reprend après
    choix manuel.
 6. **Interface** : mode 2 (lot et file d'exceptions) en priorité, puis mode 1,
    puis résolution et historique. Tests de la couche `application/` (sans
@@ -1093,7 +1114,8 @@ Chaque étape se termine par `uv run pytest` vert. Services mockés avec `respx`
 | ALM-SUD-F-001 | §6 | intégrée |
 | ALM-SUD-F-003, F-004, F-005 | §9 | intégrée |
 | ALM-SUD-006 | §6, §9 | intégrée |
-| ALM-SUD-F-002, conversions Sudoc | §7, §9 | intégrée (conversion = copie de la source en v1 ; décision du 03/11) |
+| ALM-SUD-F-002, conversions Sudoc | §7, §9 | intégrée (un script par branche de conversion des thèses ; copie de la source sans script ; décisions du 03/11, 03/12 et 16/12) |
+| NNT des thèses originales imprimées de l'EPHE | §5, §7 | intégrée (registre de l'instance à partir de 6000 ; décision du 16/12) |
 | Alma : au moins une notice trouvée → arrêt | §6 | intégrée (décision du 03/11) |
 | Provenance déduite de `granting_institution` | §6, §7 | intégrée, modèle de décision optionnel (décision du 03/11) |
 | Conversion « reproduction via 105 $bm, EPHE » | - | coquille du wiki : la branche Sudoc `printed_reproduction` ET `ephe = oui` de `pipeline.yaml` fait foi |
