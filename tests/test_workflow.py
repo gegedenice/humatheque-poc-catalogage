@@ -61,7 +61,7 @@ def test_s08_produit_une_notice(workflow):
     assert "701 #1$3026940345$4958$4555" in lignes
     assert "711 02$3026375478$4295" in lignes
     assert "686 ##$a900$2TEF" in lignes
-    assert not [l for l in lignes if l.startswith("029")]  # numero_nnt indisponible : 029 omise
+    assert "029 ##$aFR$b1998EPHE6000" in lignes  # NNT : registre à partir de 6000 (décision du 16/12)
     assert routes["idref"].call_count == 3  # auteur, directeur, rapporteur
     # ordre imposé : Alma avant Sudoc (ALM-SUD-F-001), route selon le type (ING-T-005)
     assert routes["alma"].calls[0].request.url.path == "/check/thesis"
@@ -71,7 +71,8 @@ def test_s08_produit_une_notice(workflow):
     types = {e.type for e in d.journal}
     assert {"appel", "transformation", "decision", "zone"} <= types
     assert d.extraction.bruts and d.extraction.prompt.empreinte  # VLM-T-004, VLM-T-005
-    assert d.version_spec and "zone 029 obligatoire non produite (029 (these-originale-imprimee))" in d.alertes  # 029 sans NNT
+    assert d.version_spec and not [a for a in d.alertes if "029" in a]
+    assert d.nnt.nnt == "1998EPHE6000" and any(e.type == "nnt" for e in d.journal)
 
 
 @respx.mock
@@ -99,20 +100,24 @@ def test_s01_s14_arret_avec_ppn_alma(workflow, statut, situation, routage):  # A
 
 
 @respx.mock
-def test_s06_conversion_copie_puis_arret(workflow):
+def test_s06_conversion_electronique_vers_originale(workflow):
     routes = simuler(sudoc=sim.sudoc([("229969437", 0.95, "electronic")], "electronic_only"))
     d = workflow.executer(dossier())
     assert d.decision.situation == "Sudoc › type = these › status = electronic_only ET ephe = oui"
     assert d.decision.suite == "convertir"
     assert (d.routage, d.etape_arret) == ("terminé", "conversion")  # candidat retenu : sans alerte
     assert d.ppn_source == "229969437"
-    assert d.notice_convertie.iso == d.notice_source_iso  # copie de la source (v1)
     assert d.notice_source_iso.startswith("0") and "\x1d" in d.notice_source_iso  # ISO 2709
-    assert d.notice_convertie.texte == d.notice_source
     assert "029 ##$aFR$b2017EHES0033" in d.notice_source.splitlines()
-    assert "conversion_non_implementee" in d.alertes
+    # Script these-electronique-vers-originale : 029 de la source conservée, pas de NNT attribué
+    texte = d.notice_convertie.texte.splitlines()
+    assert "029 ##$aFR$b2017EHES0033" in texte and d.nnt is None
+    assert "182 ##$P01$cn" in texte and not any(l.startswith(("001 ", "455 ", "856 ")) for l in texte)
+    assert "conversion_non_implementee" not in d.alertes
     assert d.notice_convertie.profil_cible == "these-originale-imprimee"
     assert "https://www.sudoc.fr/229969437" in d.motif_arret
+    # Profil source → cible dans le motif
+    assert "Thèse électronique → thèse originale imprimée (these-originale-imprimee)" in d.motif_arret
     assert not routes["idref"].called and d.notice is None
     # Relance : pas de nouvelle conversion ni d'IdRef
     workflow.executer(d)
@@ -285,6 +290,16 @@ def test_memoire_route_et_provenance(workflow):
     assert routes["sudoc"].calls[0].request.url.path == "/check/dissertation"
     assert d.provenance.valeur == "mémoire" and d.decision.situation == "Création de la notice › type = memoire"
     assert "701 #1$3026940345$4003" in d.notice_texte.splitlines()
+
+
+@respx.mock
+def test_memoire_electronique_sans_script_motif_source_cible(workflow):
+    """Sans script de conversion : copie de la source, motif « code sudoc-checker → cible »."""
+    simuler(extraction=EXTRACTION | {"degree_type": "Mémoire de master recherche 2e année"},
+            sudoc=sim.sudoc([("229969437", 0.95, "electronic")], "electronic_only"))
+    d = workflow.executer(dossier(type_document="memoire"))
+    assert d.etape_arret == "conversion" and "conversion_non_implementee" in d.alertes
+    assert "profil electronic_only → memoire-original-imprime" in d.motif_arret
 
 
 @respx.mock

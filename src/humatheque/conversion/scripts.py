@@ -5,11 +5,18 @@ lignes de la notice source au format WinIBW (« ZZZ II$a… ») : supprimer, ajo
 remplacer, renuméroter… Aucune règle n'est dans ce module : il interprète le script.
 Chaque opération qui change la notice est rendue (avant / après) pour le journal du
 dossier ; les textes à compléter, points à vérifier et actions hors outil sont
-remontés à part. Aucune valeur n'est inventée : un {a_completer: …} reste visible."""
+remontés à part. Aucune valeur n'est inventée : un {a_completer: …} reste visible.
+
+{nnt} (décision du 16/12) : NNT attribué par le registre de l'instance, demandé
+seulement quand la ligne qui le porte est réellement ajoutée (une 029 déjà présente
+dans la notice source est gardée, aucun numéro n'est consommé). Sans NNT (année
+inconnue, condition non remplie), la ligne n'est pas ajoutée et un point à vérifier
+le signale."""
 
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 from typing import Any
 
 from humatheque.regles.modeles import ScriptConversion
@@ -58,7 +65,8 @@ def _retirer_autorite(ligne: str, ppn: str) -> str:
     return re.sub(r"\$3" + re.escape(ppn) + r"(\$[^32][^$]*)*", "", ligne)
 
 
-def appliquer(script: ScriptConversion, texte_source: str, ppn_source: str) -> dict[str, Any]:
+def appliquer(script: ScriptConversion, texte_source: str, ppn_source: str,
+              nnt: Callable[[], str | None] | None = None) -> dict[str, Any]:
     """Texte WinIBW de la notice source → texte converti, avec le journal des opérations,
     les textes à compléter, les points à vérifier et les actions à faire dans WinIBW."""
     lignes = [l for l in texte_source.splitlines() if l.strip()]
@@ -76,6 +84,13 @@ def appliquer(script: ScriptConversion, texte_source: str, ppn_source: str) -> d
             ligne = v.replace("{ppn_source}", ppn_source)
             if op.verbe == "ajouter_si_absente" and any(_etiquette(l) == ligne[:3] for l in lignes):
                 continue
+            if "{nnt}" in v:
+                valeur = nnt() if nnt else None
+                if not valeur:
+                    verifications.append(f"{ligne[:3]} : NNT non attribué (année de soutenance absente ou "
+                                         "condition d'attribution non remplie), zone non ajoutée")
+                    continue
+                v = v.replace("{nnt}", valeur)
             lignes.append(_gabarit(v, ppn_source, a_completer))
         elif op.verbe == "remplacer":
             lignes = [l.replace(v["texte"], v["par"]) if _dans(l, v["zones"]) else l for l in lignes]

@@ -23,6 +23,10 @@ class Variable(BaseModel):
     disponible: bool = True
     transformation: str = Field("", description="ce que fait le démonstrateur entre le prompt et la notice")
     description: str = ""
+    # Numérotation (numero_nnt, décision du 16/12) : premier numéro et condition d'attribution
+    # sur les valeurs du pipeline (ex. {ephe: oui}), comme un nœud `si`
+    debut: int | None = Field(None, description="numéro incrémental : premier numéro attribué")
+    si: dict[str, str | list[str]] | None = Field(None, description="condition d'attribution (valeurs du pipeline)")
 
 
 # ------------------------------------------------------------------ pipeline (étapes et arbre de décision)
@@ -129,7 +133,7 @@ class FamilleAlerte(BaseModel):
 VERBES_CONVERSION: dict[str, str] = {
     "supprimer": "liste de zones supprimées (toutes leurs occurrences) ; « 9XX » : toutes les 9..",
     "ajouter": "ligne ajoutée (« 455 ##$0{ppn_source} », « 100 0#$a{a_completer: Année d'édition} »)",
-    "ajouter_si_absente": "ligne ajoutée si sa zone est absente",
+    "ajouter_si_absente": "ligne ajoutée si sa zone est absente ({nnt} : NNT attribué seulement dans ce cas)",
     "remplacer": "{zones: [...], texte, par} : remplacement de texte dans ces zones (toutes si omis)",
     "renumeroter": "{ancienne: nouvelle} : changement d'étiquette (702: 701)",
     "retirer": "{zone, texte} : texte retiré de la zone",

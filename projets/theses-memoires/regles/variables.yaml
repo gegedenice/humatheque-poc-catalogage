@@ -32,5 +32,5 @@ titre_parallele:    {source: extraction.parallel_title, disponible: false, descr
 langue_titre_parallele: {source: extraction.parallel_title_lang, disponible: false, description: "Langue du titre parallèle"}
 partenaire:         {source: extraction.partner_institutions, type: organisme, liste: true, disponible: false, description: "Établissements partenaires"}
 code_etab:          {source: constante, transformation: "CODE_ETAB de .env", description: "Code établissement ABES du NNT"}
-numero_nnt:         {source: calcul, disponible: false, description: "Numéro incrémental du NNT (fichier des numéros à définir)"}
+numero_nnt:         {source: calcul, transformation: "numéro incrémental du registre NNT de l'instance (data/nnt.db), attribué une fois par dossier à partir de debut, si la condition si est remplie", description: "Numéro incrémental du NNT", debut: 6000, si: {type: these, ephe: oui}}
 dewey:              {source: service.dewey-classifier, transformation: "première classe retenue par dewey-classifier", description: "Code domaine TEF"}

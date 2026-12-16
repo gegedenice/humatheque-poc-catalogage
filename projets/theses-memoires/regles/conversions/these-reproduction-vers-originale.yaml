@@ -1,0 +1,32 @@
+# Script de conversion (décision du 03/12), même syntaxe que
+# these-electronique-vers-reproduction.yaml. {nnt} : NNT attribué par le registre de
+# l'instance (thèses de l'EPHE), seulement si la zone est absente de la source.
+#
+# DÉDUIT par inversion de these-originale-vers-reproduction.yaml : la source est déjà
+# un texte imprimé (181/182/183 txt/n/nga, 215 présente) ; on retire ce qui est propre
+# à la reproduction (105 « v », 328 « Reproduction de », 214 de diffusion, 455 / 456)
+# et on ajoute la 029 de l'originale.
+# À valider par un catalogueur avant mise en production.
+conversion: these-reproduction-vers-originale
+libelle: Thèse reproduction imprimée → thèse originale imprimée
+origine: déduit par inversion de these-originale-vers-reproduction (lui-même déduit du script Abes AReproTheseOaAa)
+statut: à valider
+notice: these-originale-imprimee
+quand:
+  status: duplicate_found
+  thesis_state: printed_reproduction
+  ephe: oui
+operations:
+  - supprimer: ["001", "002", "003", "005", "033", "035", "100", "210", "214", "455", "456", "801", "9XX"]
+  - ajouter_si_absente: "029 ##$aFR$b{nnt}"
+  - ajouter: "100 0#$a{a_completer: Année de soutenance}"
+  - ajouter_si_absente: "181 ##$P01$ctxt"
+  - ajouter_si_absente: "182 ##$P01$cn"
+  - ajouter_si_absente: "183 ##$P01$anga"
+  - ajouter: "214 #1$d{a_completer: Année de soutenance}"
+  - renumeroter: {"702": "701", "712": "711"}
+  - position: {zone: "105", sous_zone: a, positions: "4-7", de: v, par: m}
+  - retirer: {zone: "328", texte: "$zReproduction de"}
+  - verifier: "215 : pagination et dimensions de l'originale (reprises de la reproduction)"
+  - verifier: "010 : un ISBN de la reproduction (ANRT, éditeur) ne s'applique pas à l'originale"
+  - a_faire: "Après validation : lier la notice de reproduction {ppn_source} à la nouvelle notice originale (455 / 456)"

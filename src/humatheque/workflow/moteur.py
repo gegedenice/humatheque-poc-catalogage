@@ -9,6 +9,7 @@ erreurs relançables (image inaccessible, inférence, services) sont retentées
 
 from __future__ import annotations
 
+import re
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -34,6 +35,7 @@ from humatheque.services.dewey import classer
 from humatheque.services.idref import aligner_organisations, aligner_personne
 from humatheque.services.sudoc import lien_notice, lire_notice, verifier_sudoc
 from humatheque.regles.modeles import Regles
+from humatheque.nnt import RegistreNNT
 from humatheque.workflow.modeles import ETAPES, Dossier, Etape, ExceptionDossier, maintenant, ordre_etapes
 
 SERVICE_IDREF_PERSONNE = "idref_personne"   # clés de config/services.yaml
@@ -67,6 +69,9 @@ class Services:
     depot: Any = None  # ingestion.Depot : lit les images s3:// (None : stockage non configuré)
     dossier_prompts: Any = None  # prompts du projet (None : projet par défaut)
     inactifs: set[str] = field(default_factory=set)  # services désactivés pour le projet (04/12)
+    # Registre des NNT de l'instance (décision du 16/12) ; None : aucun numéro attribué (029 omise)
+    registre_nnt: Any = None
+    projet: str = ""
     # Réglages du lot (« Paramètres avancés ») : {service: {paramètre: valeur}}
     reglages_lot: dict[str, dict[str, Any]] = field(default_factory=dict)
 
@@ -360,13 +365,22 @@ class Workflow:
         from humatheque.conversion.scripts import choisir
 
         script = choisir(self.services.regles.conversions, dec.profil_cible, dec.faits)
-        d.notice_convertie = convertir(iso, dec.profil_cible, script, ppn)
+        # {nnt} d'un script (ajout de la 029) : attribué seulement si la ligne est ajoutée
+        d.notice_convertie = convertir(iso, dec.profil_cible, script, ppn,
+                                       nnt=lambda: self._attribuer_nnt(d, dec.profil_cible, "conversion"))
         d.alerter(*d.notice_convertie.alertes)
         # Traçabilité : chaque opération du script qui a changé la notice (avant / après)
         for t in d.notice_convertie.journal:
             d.noter("conversion", "transformation", {"script": script.id, **t})
-        motif = f"{dec.motif} : notice source {ppn} ({lien_notice(ppn)}), profil cible {dec.profil_cible}"
-        d.noter("conversion", "decision", {"ppn_source": ppn, "profil_cible": dec.profil_cible})
+        # Profil source → cible : libellé du script ; sans script, code renvoyé par sudoc-checker
+        faits = dec.faits or {}
+        source = faits.get("thesis_state") if faits.get("status") == "duplicate_found" else faits.get("status")
+        profil = (f"{script.libelle} ({dec.profil_cible})" if script
+                  else f"{source or 'source inconnue'} → {dec.profil_cible}")
+        motif = f"{dec.motif} : notice source {ppn} ({lien_notice(ppn)}), profil {profil}"
+        d.noter("conversion", "decision", {"ppn_source": ppn, "profil_source": source,
+                                            "profil_cible": dec.profil_cible,
+                                            "script": script.id if script else None})
         return self._arret(dec.routage, motif, "ok")
 
     def _etape_idref_personnes(self, d: Dossier) -> Suite:
@@ -425,8 +439,9 @@ class Workflow:
         return self._appliquer(d, r, "classe Dewey", [c.model_dump() for c in res.classes]) or Suite()
 
     def _etape_generation(self, d: Dossier) -> Suite:
-        ctx = self._contexte(d)
         profil = d.decision.profil_cible if d.decision else None
+        self._attribuer_nnt(d, profil)
+        ctx = self._contexte(d)
         try:
             notice = Generateur(self.services.regles).generer(ctx.valeurs, profil or "")
         except GenerationEchec as e:
@@ -441,9 +456,43 @@ class Workflow:
         return Suite(routage=issues.A_REPRENDRE) if notice.verifications else Suite()
 
     # ================================================================ outils
+    def _attribuer_nnt(self, d: Dossier, profil: str | None, ou: str = "generation") -> str | None:
+        """NNT du dossier (décision du 16/12), attribué si le modèle de notice cible utilise
+        `numero_nnt` et que la condition `si` de la variable est remplie (thèse, provenance
+        EPHE) ; idempotent. Rend le NNT complet, ou None (zone omise par le générateur)."""
+        regles = self.services.regles
+        v = regles.variables.get("numero_nnt")
+        modele = regles.profils.get(profil or "")
+        if v is None or not v.disponible or modele is None or "numero_nnt" not in modele.variables:
+            return None
+        valeurs = self._valeurs(d)
+        for nom, attendu in (v.si or {}).items():
+            if valeurs.get(nom) not in (attendu if isinstance(attendu, list) else [attendu]):
+                d.noter(ou, "nnt", {"attribue": False, "motif": f"condition {nom} = {attendu} non remplie",
+                                              "valeur": valeurs.get(nom)})
+                return None
+        annee = str((d.metadonnees or {}).get("defense_year") or "").strip()
+        if not re.fullmatch(r"\d{4}", annee):
+            d.alerter("nnt:annee_absente")
+            d.noter(ou, "nnt", {"attribue": False, "motif": "année de soutenance absente ou invalide"})
+            return None
+        if self.services.registre_nnt is None:
+            d.alerter("nnt:registre_indisponible")
+            return None
+        from humatheque.config import reglages
+
+        a = self.services.registre_nnt.attribuer(d.id, annee, reglages().code_etab, v.debut or 1,
+                                                 projet=self.services.projet, document=d.document.id)
+        nouveau = d.nnt is None
+        d.nnt = a
+        d.noter(ou, "nnt", {"attribue": True, "nnt": a.nnt, "numero": a.numero, "nouveau": nouveau,
+                                      "regle": f"numero_nnt : registre de l'instance à partir de {v.debut}"})
+        return a.nnt
+
     def _contexte(self, d: Dossier):
         res = ResultatsServices(personnes=d.idref_personnes, organisations=d.idref_organisations,
-                                dewey_code=d.dewey.code if d.dewey else None)
+                                dewey_code=d.dewey.code if d.dewey else None,
+                                numero_nnt=str(d.nnt.numero) if d.nnt else None)
         ctx = construire(d.metadonnees or {}, d.document.type_document, res)
         d.contexte = ctx
         d.alerter(*ctx.alertes)
@@ -493,4 +542,6 @@ def services_depuis_reglages(regles: Regles, fournisseur_vlm: str | None = None,
         config_dewey=resolus["dewey"].config,
         depot=depot_depuis_reglages(r),
         inactifs=inactifs,
+        registre_nnt=RegistreNNT(r.racine / "data" / "nnt.db"),
+        projet=r.projet,
     )

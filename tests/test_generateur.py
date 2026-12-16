@@ -67,6 +67,7 @@ def test_200g_unique_a_et_b(originale, regles):
 def test_notice_originale_complete(originale):
     assert vers_winibw(originale).splitlines() == [
         "008 $aAax3",
+        "029 ##$aFR$b1998EPHE6000",
         "100 0#$a1998",
         "101 0#$afre",
         "102 ##$aFR",
@@ -92,8 +93,16 @@ def test_notice_originale_complete(originale):
         "711 02$3TEST00100$4295",
         "711 02$aÉcole doctorale de l'EPHE$4996",
     ]
-    # numero_nnt indisponible : 029 omise (§8.3 règle 4), alerte de priorité 1 (pas de bouchon)
-    assert originale.alertes == ["zone 029 obligatoire non produite (029 (these-originale-imprimee))"]
+    assert originale.alertes == []
+
+
+def test_029_sans_numero_nnt_omise(regles):
+    """Sans numéro attribué (année absente, registre indisponible) : 029 omise (§8.3 règle 4),
+    alerte de priorité 1, jamais de numéro inventé."""
+    sans = {k: v for k, v in THESE_ORIGINALE_EPHE.items() if k != "numero_nnt"}
+    n = generer(regles, sans, ORIG)
+    assert not n.zones_de("029")
+    assert n.alertes == ["zone 029 obligatoire non produite (029 (these-originale-imprimee))"]
 
 
 def test_profil_reproduction_sans_029_et_avec_cotutelles(reproduction):
