@@ -501,17 +501,15 @@ def test_balayage_periodique_vide_non_enregistre(app):
 
 @respx.mock
 def test_admin_inference_des_services(client, app):
-    """Administration (30/11) : modèle d'embeddings IdRef et méthode / modèle Dewey,
-    demandés (configuration) et utilisés (réponse du dernier appel)."""
-    assert all(s["utilise"] is None for s in app.inference_services())
+    """Administration (30/11, allégée le 17/12) : configuration demandée seulement,
+    sans relire les derniers dossiers (« utilisé » retiré : il ralentissait la page)."""
     simuler()
     _televerser(client)
     idref, dewey = app.inference_services()
-    assert idref["demande"]["modèle d'embeddings"] == "minilm"
-    assert idref["utilise"] == {"similarité": "lexical", "modèle": "aucun"}
-    assert dewey["demande"]["méthode"] == "albert" and dewey["utilise"]["modèle"] == "intfloat/multilingual-e5-large"
+    assert idref["demande"]["modèle d'embeddings"] == "minilm" and "utilise" not in idref
+    assert dewey["demande"]["méthode"] == "albert" and "utilise" not in dewey
     page = html.unescape(client.get("/admin").text)
-    assert "Inférence des services IdRef et Dewey" in page and "intfloat/multilingual-e5-large" in page
+    assert "Inférence des services IdRef et Dewey" in page and "intfloat/multilingual-e5-large" not in page
 
 
 # ---------------------------------------------------------------- recherche globale, filtres d'en-tête (04/12)

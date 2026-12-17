@@ -767,9 +767,10 @@ défaut sur la version générée.
     11/11), déclencheurs (§3.1), état du planificateur.
     **Inférence des services IdRef et Dewey** (décision du 30/11) : modèle
     d'embeddings d'idref-linker et méthode de dewey-classifier demandés
-    (`config/services.yaml`, puis paramètres avancés) et réellement utilisés
-    d'après la réponse du dernier appel (`similarity` pour IdRef, `method` et
-    `model` pour Dewey), avec la date et le document.
+    (`config/services.yaml`, puis paramètres avancés). Le 17/12, la ligne
+    « utilisé » (lecture des dossiers des 10 derniers lots) est retirée : elle
+    ralentissait la page ; ce que le service a réellement utilisé reste dans le
+    journal et l'onglet Services de chaque dossier.
   - **`/admin/prompts` Prompts** (décision du 11/11) : prompt des thèses et des
     mémoires dans l'éditeur, enregistrement vérifié (schéma JSON lisible),
     archivé et journalisé ; à côté, « Du prompt à la notice » : champ du

@@ -62,14 +62,12 @@
     </div>
     <div class="sous-carte">
       <p class="text-sm font-semibold mb-1">Inférence des services IdRef et Dewey</p>
-      <p class="text-xs text-sourdine mb-3">« Demandé » : <span class="font-mono">config/services.yaml</span> et les paramètres avancés ci-dessous ; « utilisé » : ce que le service a renvoyé lors de son dernier appel.</p>
+      <p class="text-xs text-sourdine mb-3">Configuration demandée aux services : <span class="font-mono">config/services.yaml</span> et les paramètres avancés ci-dessous. Ce que le service a réellement utilisé figure dans le journal de chaque dossier.</p>
       <ul class="flex flex-col gap-2">
         {% for s in inference %}
         <li class="bg-white rounded-xl p-3 flex flex-col gap-1.5">
           <span class="font-semibold text-sm">{{ s.service }}</span>
-          <span class="text-xs"><span class="text-sourdine inline-block w-20">demandé</span>{% for k, v in s.demande.items() %}{{ k }} <span class="font-mono">{{ v }}</span>{% if not loop.last %} · {% endif %}{% endfor %}</span>
-          <span class="text-xs"><span class="text-sourdine inline-block w-20">utilisé</span>{% if s.utilise %}{% for k, v in s.utilise.items() %}{{ k }} <span class="font-mono">{{ v }}</span>{% if not loop.last %} · {% endif %}{% endfor %}
-            <span class="text-sourdine"> · {{ s.le | date("%d/%m %H:%M") }}, {{ s.document }}</span>{% else %}<span class="text-sourdine">pas encore d'appel</span>{% endif %}</span>
+          <span class="text-xs">{% for k, v in s.demande.items() %}{{ k }} <span class="font-mono">{{ v }}</span>{% if not loop.last %} · {% endif %}{% endfor %}</span>
         </li>
         {% endfor %}
       </ul>
@@ -80,11 +78,9 @@
       {# HYBRID_MIN_SCORE : variable du serveur dewey-encoder, pas un paramètre de requête #}
       {% set methode_dewey = reglables | selectattr("service", "equalto", "dewey") | selectattr("parametre", "equalto", "method") | first %}
       {% if methode_dewey and "hybrid" in (methode_dewey.choix or []) %}
-      {% set dw_inf = (inference | last).utilise if inference else none %}
       <div class="mt-3 text-xs flex flex-col gap-0.5">
-        <span class="flex justify-between gap-3"><span>Dewey : seuil du mode hybrid <span class="font-mono">HYBRID_MIN_SCORE</span></span>
-          <span class="font-mono">{{ dw_inf.HYBRID_MIN_SCORE if dw_inf and dw_inf.HYBRID_MIN_SCORE is defined else "non lu" }}</span></span>
-        <span class="text-sourdine">Meilleure probabilité de la tête sous laquelle le vote k-NN décide. Réglé dans le <span class="font-mono">.env</span> du serveur dewey-encoder (l'API ne le reçoit pas par requête) ; valeur lue dans sa dernière réponse en mode hybrid.</span>
+        <span>Dewey : seuil du mode hybrid <span class="font-mono">HYBRID_MIN_SCORE</span></span>
+        <span class="text-sourdine">Meilleure probabilité de la tête sous laquelle le vote k-NN décide. Réglé dans le <span class="font-mono">.env</span> du serveur dewey-encoder (l'API ne le reçoit pas par requête).</span>
       </div>
       {% endif %}
     </div>
