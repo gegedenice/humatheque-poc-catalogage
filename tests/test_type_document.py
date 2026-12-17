@@ -165,7 +165,7 @@ def test_dossier_anterieur_au_16_12(page):
     brut = json.loads(ancien.model_dump_json())
     del brut["document"]["type_fourni"], brut["etapes"]["type"]
     d = Dossier.model_validate(brut)
-    assert d.document.type_fourni and d.etapes["type"].statut == "a_faire"
+    assert d.document.type_fourni and d.etapes["type"].statut == "ignoree"
     assert Document(id="x", type_document=None).type_fourni is False
 
 
@@ -216,3 +216,37 @@ def test_banc_d_essai_et_formulaire(client, app):
     assert 'name="type_document"' not in formulaire and "page de titre" in formulaire
     admin = client.get("/admin").text
     assert "doctype-classifier" in admin and 'name="url.type_document"' in admin
+
+
+def _vieillir(app, dossier_id):
+    """Réécrit le dossier en base tel qu'il était enregistré avant le 16/12 (ni étape type,
+    ni type_fourni, ordre d'exécution sans « type »)."""
+    import sqlite3
+
+    db = sqlite3.connect(app.store.chemin)
+    (donnees,) = db.execute("SELECT donnees FROM dossiers WHERE id = ?", (dossier_id,)).fetchone()
+    d = json.loads(donnees)
+    del d["document"]["type_fourni"], d["etapes"]["type"]
+    d.pop("type_doc", None), d.pop("type_manuel", None)
+    d["ordre"] = [e for e in d["ordre"] if e != "type"]
+    d["journal"] = [e for e in d["journal"] if e["etape"] != "type"]
+    db.execute("UPDATE dossiers SET donnees = ? WHERE id = ?", (json.dumps(d), dossier_id))
+    db.commit()
+
+
+@respx.mock
+def test_dossier_anterieur_s_ouvre_et_se_relance(client, app, page):
+    """Mise à jour du 16/12 sur le VPS : les dossiers déjà traités renvoyaient une erreur 500
+    (ordre d'exécution noté sans l'étape type)."""
+    routes = simuler()
+    lot = app.creer_lot(EntreeLot(type_document="memoire", documents=[[page]]))
+    (ligne,) = app.store.lignes_du_lot(lot.id)
+    _vieillir(app, ligne.id)
+    d = app.store.dossier(ligne.id)
+    assert d.ordre[0] == "type" and d.etapes["type"].statut == "ignoree"
+    for url in (f"/dossiers/{ligne.id}", f"/dossiers/{ligne.id}/apercu", f"/lots/{lot.id}"):
+        assert client.get(url).status_code == 200, url
+    assert "antérieur au 16/12" in html.unescape(client.get(f"/dossiers/{ligne.id}").text)
+    app.relancer(ligne.id)
+    d = app.store.dossier(ligne.id)
+    assert d.document.type_document == "memoire" and not routes["type"].called and d.routage == "terminé"
