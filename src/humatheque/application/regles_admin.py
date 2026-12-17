@@ -133,7 +133,9 @@ class AdministrationRegles:
         profils = [ProfilVue(profil=nom, libelle=v.libelle or nom, fichier=v.fichier,
                              decisions=sorted(set(atteintes.get(nom, [])))) for nom, v in r.notices.items()]
         exemple = self.exemple_variables()
-        variables = [{"nom": n, **v.model_dump(exclude={"nom"}), "exemple": _apercu_valeur(exemple.get(n))}
+        # Onglet Variables (17/12) : modèles de notice qui utilisent chaque variable
+        variables = [{"nom": n, **v.model_dump(exclude={"nom"}), "exemple": _apercu_valeur(exemple.get(n)),
+                      "modeles": [m.libelle or nom for nom, m in r.notices.items() if n in m.modele().variables]}
                      for n, v in r.variables.items()]
         return VueRegles(version=r.version, emplacement=r.emplacement, rapport=self._rapport, communes=r.communes,
                          etapes=list(r.etapes.values()), resultats=RESULTATS, profils=profils, variables=variables,
@@ -166,11 +168,23 @@ class AdministrationRegles:
         script = self.regles.conversions.get(script_id)
         if script is None:
             raise Introuvable(f"script de conversion {script_id}")
+        variables = zones = None
         if dossier_id:
             d = self._dossier(dossier_id)
             if not d.notice_source_iso:
                 raise ActionImpossible("ce dossier n'a pas de notice source Sudoc")
             iso, ppn = d.notice_source_iso, d.ppn_source or ""
+            # Variables du dossier et zones du modèle cible (verbe `modele`, 17/12) ; jamais de NNT
+            from humatheque.contexte import ResultatsServices, construire
+            from humatheque.workflow.moteur import zones_du_modele
+
+            res = ResultatsServices(personnes=d.idref_personnes, organisations=d.idref_organisations,
+                                    dewey_code=d.dewey.code if d.dewey else None,
+                                    numero_nnt=str(d.nnt.numero) if d.nnt else None)
+            variables = construire(d.metadonnees or {}, d.document.type_document or "these", res).valeurs
+
+            def zones() -> list[str]:
+                return zones_du_modele(self.regles, variables, script.notice)
         elif ppn.strip():
             ppn = ppn.strip()
             try:
@@ -181,7 +195,7 @@ class AdministrationRegles:
         else:
             raise ActionImpossible("choisir un dossier ou saisir un PPN")
         source = vers_winibw(depuis_iso(iso))
-        n = convertir(iso, script.notice, script, ppn)
+        n = convertir(iso, script.notice, script, ppn, variables=variables, zones_modele=zones)
         lignes_source, lignes_conv = source.splitlines(), n.texte.splitlines()
         return {"script": script, "ppn": ppn, "notice": n,
                 "source": [(l, l not in lignes_conv) for l in lignes_source],

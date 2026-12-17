@@ -86,8 +86,10 @@ def unimarc_xml_vers_iso(xml: str | bytes) -> str:
 
 
 def convertir(iso_source: str, profil_cible: str | None, script=None, ppn_source: str = "",
-              nnt=None) -> NoticeConvertie:
-    """Applique le script de conversion ; sans script : copie de la notice source."""
+              nnt=None, variables=None, zones_modele=None) -> NoticeConvertie:
+    """Applique le script de conversion ; sans script : copie de la notice source.
+    `variables`, `zones_modele` : contexte du dossier et zones du modèle de notice cible
+    (verbe `modele`, placeholder {variable: …})."""
     texte_source = vers_winibw(depuis_iso(iso_source))
     if script is None:
         return NoticeConvertie(iso=iso_source, texte=texte_source, profil_cible=profil_cible,
@@ -95,7 +97,7 @@ def convertir(iso_source: str, profil_cible: str | None, script=None, ppn_source
     from humatheque.conversion.scripts import appliquer
     from humatheque.notice.analyse import vers_record
 
-    r = appliquer(script, texte_source, ppn_source, nnt)
+    r = appliquer(script, texte_source, ppn_source, nnt, variables, zones_modele)
     alertes = [f"conversion_a_completer:{a}" for a in r["a_completer"]]
     return NoticeConvertie(iso=vers_iso(vers_record(r["texte"])), texte=r["texte"], profil_cible=profil_cible,
                            alertes=alertes, script=script.id, script_libelle=script.libelle,

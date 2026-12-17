@@ -30,6 +30,15 @@ def test_onglets(client, onglet, attendu):
     assert "Règles de catalogage" in client.get("/admin").text  # sous-menu des deux pages
 
 
+def test_onglet_variables(client):
+    """Onglet Variables avant Pipeline (17/12) : variables.yaml et variables de décision."""
+    page = _txt(client.get("/admin/regles?onglet=variables"))
+    assert page.index(">Variables</a>") < page.index(">Pipeline</a>")
+    assert 'id="variable-annee"' in page and "extraction.defense_year" in page and "contrôle du format aaaa" in page
+    assert "Thèse originale imprimée" in page and "Variables de décision du pipeline" in page
+    assert "low_confidence" in page and "electronic_only" in page
+
+
 def test_arbre_du_pipeline(client):
     """Les étapes dans l'ordre, les codes de l'API tels quels, ET / OU / SINON, étape suivante."""
     page = _txt(client.get("/admin/regles?onglet=pipeline"))

@@ -1,0 +1,37 @@
+{# Onglet Variables (décision du 17/12) : variables.yaml (notice) et variables lues par le pipeline. #}
+<p class="text-sm text-sourdine mb-4">Variables de la notice (<span class="font-mono">regles/variables.yaml</span>) : d'où vient la valeur, ce que fait le démonstrateur, quels modèles de notice l'utilisent. Elles alimentent aussi les scripts de conversion (<span class="font-mono">modele</span>, <span class="font-mono">{variable: nom}</span>). Le lien avec les champs du prompt se règle dans <a href="/admin/prompts">Administration › Prompts</a>.</p>
+{% if vue.variables %}
+<div class="defilant mb-6"><table class="tableau">
+  <thead><tr><th>Variable</th><th>Source</th><th>Type</th><th>Transformation</th><th>Exemple</th><th>Modèles de notice</th></tr></thead>
+  <tbody>
+  {% for v in vue.variables %}
+    <tr class="{% if not v.disponible %}text-sourdine{% endif %}" id="variable-{{ v.nom }}">
+      <td class="align-top"><span class="font-mono font-semibold">{{ v.nom }}</span>
+        {% if not v.disponible %} <span class="puce bg-rail text-sourdine">indisponible</span>{% endif %}
+        <span class="block text-xs text-sourdine">{{ v.description }}</span></td>
+      <td class="align-top font-mono text-xs">{{ v.source }}</td>
+      <td class="align-top text-xs">{{ v.type }}{% if v.liste %} · liste{% endif %}</td>
+      <td class="align-top text-[13px]">{{ v.transformation }}</td>
+      <td class="align-top font-mono text-xs">{{ v.exemple }}</td>
+      <td class="align-top text-xs">{% for m in v.modeles %}<span class="puce bg-tonal">{{ m }}</span> {% else %}<span class="text-sourdine">aucun</span>{% endfor %}</td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% else %}{{ vide("Aucune variable déclarée dans variables.yaml.") }}{% endif %}
+
+<h3 class="mb-2">Variables de décision du pipeline</h3>
+<p class="text-sm text-sourdine mb-3">Codes lus par les arbres de décision de l'onglet <a href="/admin/regles?onglet=pipeline">Pipeline</a>, tels que renvoyés par les API, sans traduction.</p>
+<div class="defilant"><table class="tableau">
+  <thead><tr><th>Variable</th><th>Lue par</th><th>Valeurs possibles</th></tr></thead>
+  <tbody>
+  {% for k, vals in vue.communes.items() %}
+    <tr><td class="font-mono font-semibold">{{ k }}</td><td class="text-xs">toutes les étapes</td>
+      <td class="font-mono text-xs">{{ vals | join(", ") }}</td></tr>
+  {% endfor %}
+  {% for e in vue.etapes %}{% for k, vals in e.variables.items() %}
+    <tr><td class="font-mono font-semibold">{{ k }}</td><td class="text-xs"><a href="/admin/regles?onglet=pipeline#etape-{{ e.id }}">{{ e.libelle }}</a></td>
+      <td class="font-mono text-xs">{{ vals | join(", ") }}</td></tr>
+  {% endfor %}{% endfor %}
+  </tbody>
+</table></div>

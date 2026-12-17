@@ -416,8 +416,14 @@ class Workflow:
 
         script = choisir(self.services.regles.conversions, dec.profil_cible, dec.faits)
         # {nnt} d'un script (ajout de la 029) : attribué seulement si la ligne est ajoutée
+        # Variables du dossier (extraction, contexte) et zones du modèle de notice cible
+        # (verbe `modele`, {variable: …} ; décision du 17/12)
+        valeurs = self._contexte(d).valeurs
         d.notice_convertie = convertir(iso, dec.profil_cible, script, ppn,
-                                       nnt=lambda: self._attribuer_nnt(d, dec.profil_cible, "conversion"))
+                                       nnt=lambda: self._attribuer_nnt(d, dec.profil_cible, "conversion"),
+                                       variables=valeurs,
+                                       zones_modele=lambda: zones_du_modele(self.services.regles, valeurs,
+                                                                            dec.profil_cible))
         d.alerter(*d.notice_convertie.alertes)
         # Traçabilité : chaque opération du script qui a changé la notice (avant / après)
         for t in d.notice_convertie.journal:
@@ -550,6 +556,16 @@ class Workflow:
             if t.avant != t.apres:
                 d.noter("contexte", "transformation", t.model_dump())
         return ctx
+
+
+def zones_du_modele(regles: Regles, valeurs: dict[str, Any], profil: str | None) -> list[str]:
+    """Lignes WinIBW que le modèle de notice `profil` produit avec ces valeurs (scripts de
+    conversion, verbe `modele`) ; modèle inconnu ou génération impossible : aucune."""
+    try:
+        notice = Generateur(regles).generer(valeurs, profil or "")
+    except GenerationEchec:
+        return []
+    return [z.texte() for z in notice.zones_triees()]
 
 
 # Étape du workflow → service (désactivable par projet)

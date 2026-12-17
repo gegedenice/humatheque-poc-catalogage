@@ -9,7 +9,8 @@
 {% endblock %}
 {% block contenu %}
 {% include "_admin_onglets.html" %}
-{% set onglets = [("pipeline", "Pipeline", "Étapes et décisions : arrêter, convertir, poursuivre"),
+{% set onglets = [("variables", "Variables", "Variables de la notice et du pipeline : source, transformation, utilisation"),
+                  ("pipeline", "Pipeline", "Étapes et décisions : arrêter, convertir, poursuivre"),
                   ("notice", "Notice UNIMARC", "Zones, sous-zones, replis"),
                   ("conversions", "Conversions", "Scripts de conversion des notices Sudoc"),
                   ("alertes", "Alertes", "Alertes affichées au-dessus de la notice"),
@@ -41,7 +42,9 @@
   <div class="carte-alerte mb-4"><h3 class="mb-2">Modification refusée : erreurs bloquantes</h3>
     {% with rapport = refus %}{% include "_regles_rapport.html" %}{% endwith %}</div>
   {% endif %}
-  {% if onglet == "pipeline" %}
+  {% if onglet == "variables" %}
+    {% include "_variables.html" %}
+  {% elif onglet == "pipeline" %}
     {% include "_pipeline.html" %}
   {% elif onglet == "notice" %}
     {% include "_notice_liste.html" %}

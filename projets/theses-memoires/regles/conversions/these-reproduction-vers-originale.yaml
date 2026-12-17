@@ -19,11 +19,12 @@ quand:
 operations:
   - supprimer: ["001", "002", "003", "005", "033", "035", "100", "210", "214", "455", "456", "801", "9XX"]
   - ajouter_si_absente: "029 ##$aFR$b{nnt}"
-  - ajouter: "100 0#$a{a_completer: Année de soutenance}"
+  # 100, 214 : produites par le modèle de notice cible avec les variables du dossier
+  # (décision du 17/12) ; la 215 de la source imprimée est gardée (pagination réelle)
+  - modele: ["100", "214"]
   - ajouter_si_absente: "181 ##$P01$ctxt"
   - ajouter_si_absente: "182 ##$P01$cn"
   - ajouter_si_absente: "183 ##$P01$anga"
-  - ajouter: "214 #1$d{a_completer: Année de soutenance}"
   - renumeroter: {"702": "701", "712": "711"}
   - position: {zone: "105", sous_zone: a, positions: "4-7", de: v, par: m}
   - retirer: {zone: "328", texte: "$zReproduction de"}
