@@ -193,9 +193,23 @@ class Dossier(BaseModel):
 
     @model_validator(mode="after")
     def _etapes_completes(self):
-        # Dossier enregistré avant l'ajout d'une étape (type, 16/12) : l'étape est à faire
+        """Dossier enregistré avant l'ajout d'une étape (type, 16/12) : l'étape manquante est
+        ajoutée aux étapes et à l'ordre d'exécution noté (sinon le tri des étapes échoue).
+        Un type déjà connu (dossier TH / MM) vaut type fourni : étape ignorée, pas à refaire."""
         for n in ETAPES:
-            self.etapes.setdefault(n, Etape(nom=n))
+            if n in self.etapes:
+                continue
+            if n == "type" and self.document.type_fourni and self.document.type_document:
+                self.etapes[n] = Etape(nom=n, statut="ignoree", routage="terminé",
+                                       motif=f"type fourni : {self.document.type_document} (dossier antérieur au 16/12)")
+            else:
+                self.etapes[n] = Etape(nom=n)
+        if self.ordre is not None:
+            for i, n in enumerate(ETAPES):
+                if n not in self.ordre:
+                    # avant la première étape qui la suit dans l'ordre par défaut
+                    suivantes = [self.ordre.index(x) for x in ETAPES[i + 1:] if x in self.ordre]
+                    self.ordre.insert(min(suivantes) if suivantes else len(self.ordre), n)
         return self
 
     def noter(self, etape: str, type_: str, detail: Any, auteur: str = "système") -> None:
