@@ -17,7 +17,7 @@ from humatheque.regles.modeles import Noeud, Partie, SousZoneRegle, ZoneRegle
 from humatheque.web.pages import COOKIE_AUTEUR, _app, _auteur, _rendre
 
 routeur = APIRouter(include_in_schema=False)
-ONGLETS = ("pipeline", "notice", "conversions", "alertes", "essai", "modifier")
+ONGLETS = ("variables", "pipeline", "notice", "conversions", "alertes", "essai", "modifier")
 
 
 def _page(request: Request, onglet: str = "pipeline", **contexte):

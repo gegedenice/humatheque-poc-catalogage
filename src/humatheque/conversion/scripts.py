@@ -11,7 +11,18 @@ remontés à part. Aucune valeur n'est inventée : un {a_completer: …} reste v
 seulement quand la ligne qui le porte est réellement ajoutée (une 029 déjà présente
 dans la notice source est gardée, aucun numéro n'est consommé). Sans NNT (année
 inconnue, condition non remplie), la ligne n'est pas ajoutée et un point à vérifier
-le signale."""
+le signale.
+
+Liaison aux modèles de notice et aux variables (décision du 17/12) :
+- `modele: [100, 214, 215]` : ces zones sont celles que le modèle de notice cible
+  (regles/notice/) produit avec les variables du dossier (extraction, contexte), comme
+  pour une création ; elles remplacent celles de la notice source. Une zone que le
+  modèle ne produit pas (variable absente sans repli) laisse la notice telle quelle,
+  avec un point à vérifier : un `ajouter_si_absente` qui suit peut servir de repli ;
+- `{variable: annee}` dans une ligne ajoutée : valeur de la variable du dossier ;
+  variable absente : la ligne n'est pas ajoutée (point à vérifier), jamais devinée.
+Sans dossier (banc d'essai sur un PPN), il n'y a pas de variables : ces opérations sont
+signalées et non appliquées."""
 
 from __future__ import annotations
 
@@ -22,6 +33,7 @@ from typing import Any
 from humatheque.regles.modeles import ScriptConversion
 
 A_COMPLETER = re.compile(r"\{a_completer:\s*([^}]+)\}")
+VARIABLE = re.compile(r"\{variable:\s*([\w]+)\s*\}")
 REPERE = "[À COMPLÉTER : {}]"
 
 
@@ -65,25 +77,60 @@ def _retirer_autorite(ligne: str, ppn: str) -> str:
     return re.sub(r"\$3" + re.escape(ppn) + r"(\$[^32][^$]*)*", "", ligne)
 
 
+def _texte_variable(v: Any) -> str | None:
+    """Valeur d'une variable du contexte insérée dans une ligne : texte ou nombre ; une
+    liste de textes est jointe ; une personne ou un organisme (objet) ne s'insère pas."""
+    if isinstance(v, (str, int, float)) and str(v).strip():
+        return str(v).strip()
+    if isinstance(v, list) and v and all(isinstance(x, str) for x in v):
+        return " ; ".join(x.strip() for x in v if x.strip()) or None
+    return None
+
+
 def appliquer(script: ScriptConversion, texte_source: str, ppn_source: str,
-              nnt: Callable[[], str | None] | None = None) -> dict[str, Any]:
+              nnt: Callable[[], str | None] | None = None,
+              variables: dict[str, Any] | None = None,
+              zones_modele: Callable[[], list[str]] | None = None) -> dict[str, Any]:
     """Texte WinIBW de la notice source → texte converti, avec le journal des opérations,
-    les textes à compléter, les points à vérifier et les actions à faire dans WinIBW."""
+    les textes à compléter, les points à vérifier et les actions à faire dans WinIBW.
+    `variables` : valeurs du contexte du dossier ; `zones_modele` : lignes produites par
+    le modèle de notice cible avec ces valeurs (calculées au premier besoin)."""
     lignes = [l for l in texte_source.splitlines() if l.strip()]
     journal: list[dict[str, Any]] = []
     a_completer: list[str] = []
     verifications: list[str] = []
     a_faire: list[str] = []
 
+    produites: list[str] | None = None
     for n, op in enumerate(script.operations, start=1):
         avant = list(lignes)
         v = op.valeur
         if op.verbe == "supprimer":
             lignes = [l for l in lignes if not _dans(l, v)]
+        elif op.verbe == "modele":
+            if zones_modele is None:
+                verifications.append(f"{', '.join(v)} : zones du modèle {script.notice} non appliquées "
+                                     "(pas de variables : essai sans dossier)")
+                continue
+            if produites is None:
+                produites = zones_modele()
+            for zone in v:
+                du_modele = [l for l in produites if _correspond(_etiquette(l), zone)]
+                if du_modele:
+                    lignes = [l for l in lignes if not _correspond(_etiquette(l), zone)] + du_modele
+                else:
+                    verifications.append(f"{zone} : non produite par le modèle {script.notice} "
+                                         "(variable absente), zone de la source inchangée")
         elif op.verbe in ("ajouter", "ajouter_si_absente"):
             ligne = v.replace("{ppn_source}", ppn_source)
             if op.verbe == "ajouter_si_absente" and any(_etiquette(l) == ligne[:3] for l in lignes):
                 continue
+            manquantes = [m for m in VARIABLE.findall(v) if _texte_variable((variables or {}).get(m)) is None]
+            if manquantes:
+                verifications.append(f"{ligne[:3]} : variable {', '.join(manquantes)} absente du dossier, "
+                                     "zone non ajoutée")
+                continue
+            v = VARIABLE.sub(lambda m: _texte_variable((variables or {})[m.group(1)]), v)
             if "{nnt}" in v:
                 valeur = nnt() if nnt else None
                 if not valeur:

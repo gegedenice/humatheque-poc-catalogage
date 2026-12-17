@@ -138,7 +138,10 @@ class FamilleAlerte(BaseModel):
 # de l'Abes ; pas de mapping champ à champ. Verbes et forme de leur valeur :
 VERBES_CONVERSION: dict[str, str] = {
     "supprimer": "liste de zones supprimées (toutes leurs occurrences) ; « 9XX » : toutes les 9..",
-    "ajouter": "ligne ajoutée (« 455 ##$0{ppn_source} », « 100 0#$a{a_completer: Année d'édition} »)",
+    "modele": "liste de zones produites par le modèle de notice cible avec les variables du dossier "
+              "(remplacent celles de la source) : « [100, 214, 215] »",
+    "ajouter": "ligne ajoutée (« 455 ##$0{ppn_source} », « 100 0#$a{a_completer: Année d'édition} », "
+               "« 328 #0$d{variable: annee} »)",
     "ajouter_si_absente": "ligne ajoutée si sa zone est absente ({nnt} : NNT attribué seulement dans ce cas)",
     "remplacer": "{zones: [...], texte, par} : remplacement de texte dans ces zones (toutes si omis)",
     "renumeroter": "{ancienne: nouvelle} : changement d'étiquette (702: 701)",
@@ -173,7 +176,7 @@ class Operation(BaseModel):
         verbe, valeur = v.get("verbe"), v.get("valeur")
         if verbe not in VERBES_CONVERSION:
             raise ValueError(f"verbe inconnu « {verbe} » ({', '.join(VERBES_CONVERSION)})")
-        if verbe == "supprimer":
+        if verbe in ("supprimer", "modele"):
             valeur = [_zone(z) for z in (valeur if isinstance(valeur, list) else [valeur])]
         elif verbe in ("ajouter", "ajouter_si_absente"):
             if not isinstance(valeur, str) or len(valeur) < 4 or valeur[3] != " ":
@@ -208,6 +211,8 @@ class Operation(BaseModel):
         v = self.valeur
         if self.verbe == "supprimer":
             return "supprimer " + ", ".join(v)
+        if self.verbe == "modele":
+            return "zones du modèle de notice cible : " + ", ".join(v)
         if self.verbe == "renumeroter":
             return "renuméroter " + ", ".join(f"{a} → {b}" for a, b in v.items())
         if self.verbe == "remplacer":

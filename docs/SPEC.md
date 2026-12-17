@@ -495,7 +495,18 @@ vérification ni de distinction action / issue.
     gardée), sinon la ligne est omise avec un point à vérifier ;
     `{a_completer: libellé}` laisse un repère « [À COMPLÉTER : …] »
     dans la notice (jamais de valeur inventée) et un point à compléter au
-    dossier. Chaque opération qui change la notice est journalisée (avant /
+    dossier. Liaison aux modèles de notice et aux variables (décision du
+    17/12) : `modele: [100, 214, 215]` remplace ces zones de la source par
+    celles que produit le modèle de notice cible avec les variables du dossier
+    (ex. `100 0#$a‹annee›`, `214 #1$d‹annee›`, `215 ##$a‹volumaison›`) ; une
+    zone que le modèle ne produit pas (variable absente) laisse la source
+    inchangée avec un point à vérifier. `{variable: nom}` dans `ajouter` insère
+    une variable de `variables.yaml` ; absente, la ligne n'est pas ajoutée et un
+    point à vérifier est signalé. Sans dossier (banc d'essai sur un seul PPN),
+    `modele` n'est pas appliqué et le signale. Les thèses électroniques et les
+    microfiches prennent 100, 214 et 215 du modèle ; originale ↔ reproduction
+    imprimées gardent la 215 réelle de la source (pagination) et prennent 100
+    et 214. Chaque opération qui change la notice est journalisée (avant /
     après). Scripts livrés :
     - `these-electronique-vers-reproduction` (électronique, `ephe = non` →
       these-reproduction-imprimee) : script Abes `AReproTheseOaAa` transposé à
@@ -769,6 +780,11 @@ défaut sur la version générée.
     et transmis tel quel au contexte : il suffit de lui donner une variable
     active pour l'utiliser dans le studio (ex. zone 330 $a).
   - **`/admin/regles` Studio de catalogage** (décisions du 08/11 et du 09/11) :
+    - **Variables** (décision du 17/12, avant Pipeline) : tableau de
+      `regles/variables.yaml` (variable, description, source, type, liste,
+      transformation, exemple, modèles de notice qui l'utilisent, indisponible
+      grisée), puis les variables de décision du pipeline (communes et propres
+      à chaque étape, avec leurs codes d'API) ;
     - **Pipeline** : les étapes numérotées, chacune avec ce qu'elle lit et son
       arbre indenté (SI … ET … OU … SAUF … ⟶ résultat → étape suivante ;
       SINON) ; chaque branche se modifie sur place (✎), on ajoute une branche

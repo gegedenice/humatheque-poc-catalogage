@@ -18,12 +18,12 @@ quand:
   ephe: non
 operations:
   - supprimer: ["001", "002", "003", "005", "033", "035", "100", "115", "130", "135", "181", "182", "183", "210", "214", "215", "801", "9XX"]
-  - ajouter: "100 0#$a{a_completer: Année d'édition}"
+  # 100, 214, 215 : produites par le modèle de notice cible avec les variables du dossier
+  # (année de soutenance, volumaison ; décision du 17/12), plus de texte à compléter
+  - modele: ["100", "214", "215"]
   - ajouter: "181 ##$P01$ctxt"
   - ajouter: "182 ##$P01$cn"
   - ajouter: "183 ##$P01$anga"
-  - ajouter: "214 #2$a{a_completer: Lieu de diffusion}$c{a_completer: Nom du diffuseur}$d{a_completer: Année de diffusion}"
-  - ajouter: "215 ##$a{a_completer: Pagination}$d30 cm"
   - ajouter: "455 ##$0{ppn_source}"
   - retirer_autorite: {zones: ["600", "601", "602", "604", "605", "606", "607"], ppn: "027253139"}
   - renumeroter: {"702": "701", "712": "711"}

@@ -13,6 +13,8 @@ import services_simules as sim
 from humatheque.conversion import convertir, unimarc_xml_vers_iso
 from humatheque.conversion.scripts import appliquer, choisir
 from humatheque.regles.modeles import Operation, ScriptConversion
+from humatheque.workflow.moteur import zones_du_modele
+from contextes import REPRODUCTION_HORS_EPHE
 from services_simules import EXTRACTION, simuler
 from test_web import _televerser, app, client  # noqa: F401  (fixtures)
 
@@ -91,12 +93,14 @@ MICRO = "\n".join([
 
 def test_reproduction_vers_originale(regles):
     r = appliquer(regles.conversions["these-reproduction-vers-originale"], REPRO, "999",
-                  nnt=lambda: "1998EPHE6000")
+                  nnt=lambda: "1998EPHE6000",
+                  zones_modele=lambda: ["100 0#$a1998", "214 #1$d1998", "215 ##$a1 volume"])
     lignes = r["texte"].splitlines()
     assert "029 ##$aFR$b1998EPHE6000" in lignes and "105 ##$ay   ma  00|yy" in lignes
     assert "328 #0$bThèse$eParis, EPHE$d1998" in lignes and "701 #1$aX$4727" in lignes
     assert not any(l[:3] in ("001", "455") for l in lignes) and "215 ##$a350 p.$d30 cm" in lignes
-    assert "214 #1$d[À COMPLÉTER : Année de soutenance]" in lignes
+    # 100 et 214 viennent du modèle de notice cible ; la 215 réelle de la source est gardée
+    assert "100 0#$a1998" in lignes and "214 #1$d1998" in lignes and "214 #2$aLille$cANRT$d2005" not in lignes
 
 
 def test_microfiche_vers_reproduction_et_originale(regles):
@@ -118,22 +122,44 @@ def test_microfiche_vers_reproduction_et_originale(regles):
 def test_electronique_vers_originale_sans_nnt(regles):
     """Source sans 029 et NNT non attribuable : zone omise, point à vérifier (jamais inventée)."""
     r = appliquer(regles.conversions["these-electronique-vers-originale"],
-                  "001 1\n200 1#$aTitre$bRessource électronique\n856 4#$uhttp://x", "1", nnt=lambda: None)
+                  "001 1\n200 1#$aTitre$bRessource électronique\n856 4#$uhttp://x", "1", nnt=lambda: None,
+                  zones_modele=lambda: ["100 0#$a2017", "200 1#$aAutre"])
     lignes = r["texte"].splitlines()
     assert lignes[0].startswith("100 ") and "200 1#$aTitre" in lignes and not any(l[:3] in ("029", "856") for l in lignes)
     assert any(v.startswith("029 : NNT non attribué") for v in r["verifications"])
+    # 214 et 215 non produites par le modèle (variable absente) : jamais inventées, signalées
+    assert not any(l[:3] in ("214", "215") for l in lignes)
+    assert any(v.startswith("215 : non produite par le modèle") for v in r["verifications"])
+
+
+def test_verbe_modele_et_variables():
+    """Décision du 17/12 : zones du modèle cible et {variable: nom}, sans rien inventer."""
+    s = _script({"modele": ["100", "215"]}, {"ajouter": "328 #0$bThèse$d{variable: defense_year}"},
+                {"ajouter": "541 ##$a{variable: titre_traduit}"})
+    appels = []
+    r = appliquer(s, "100 0#$a[source]\n215 ##$a350 p.", "1", variables={"defense_year": "2014"},
+                  zones_modele=lambda: appels.append(1) or ["100 0#$a2014", "214 #1$d2014"])
+    lignes = r["texte"].splitlines()
+    assert lignes == ["100 0#$a2014", "215 ##$a350 p.", "328 #0$bThèse$d2014"] and appels == [1]
+    assert any(v.startswith("215 : non produite par le modèle") for v in r["verifications"])
+    assert any("titre_traduit absente du dossier" in v for v in r["verifications"])
+    # Sans dossier (banc d'essai sur un PPN) : modèle non appliqué, signalé
+    r = appliquer(s, "100 0#$a[source]", "1")
+    assert "100 0#$a[source]" in r["texte"] and any("pas de variables" in v for v in r["verifications"])
 
 
 def test_script_abes_sur_une_vraie_notice(regles):
     iso = unimarc_xml_vers_iso(sim.notice_xml())
-    n = convertir(iso, TR, regles.conversions["these-electronique-vers-reproduction"], "229969437")
+    valeurs = REPRODUCTION_HORS_EPHE | {"defense_year": "2014"}
+    n = convertir(iso, TR, regles.conversions["these-electronique-vers-reproduction"], "229969437",
+                  variables=valeurs, zones_modele=lambda: zones_du_modele(regles, valeurs, TR))
     lignes = n.texte.splitlines()
     assert not any(l[:3] in ("001", "003", "005", "033", "035", "135", "230", "304", "337", "801", "856", "930", "991")
                    for l in lignes)
     assert "105 ##$ay   va  00|yy" in lignes and "455 ##$0229969437" in lignes and "182 ##$P01$cn" in lignes
     assert "328 #0$zReproduction de$bThèse de doctorat$cHistoire et civilisations$eParis, EHESS$d2017" in lignes
-    assert "100 0#$a[À COMPLÉTER : Année d'édition]" in lignes and n.iso.startswith("0")
-    assert len(n.a_completer) == 5 and "conversion_a_completer:Année d'édition" in n.alertes
+    assert {"100 0#$a2014", "214 #1$d2014", "215 ##$a1 volume"} <= set(lignes) and n.iso.startswith("0")
+    assert not any(l.startswith("214 #2") for l in lignes) and not n.a_completer
     assert "456" in n.a_faire[0] and n.script_statut == "validé"
 
 
@@ -147,9 +173,13 @@ def test_workflow_et_dossier(client, app):
     assert d.decision.profil_cible == TR and d.notice_convertie.script == "these-electronique-vers-reproduction"
     assert "conversion_non_implementee" not in d.alertes
     ops = [e for e in d.journal if e.type == "transformation" and e.etape == "conversion"]
-    assert len(ops) == len(d.notice_convertie.journal) >= 8 and ops[0].detail["script"] == d.notice_convertie.script
+    assert len(ops) == len(d.notice_convertie.journal) >= 7 and ops[0].detail["script"] == d.notice_convertie.script
+    # 100, 214, 215 : modèle de notice cible alimenté par les variables du dossier (décision du 17/12)
+    lignes = d.notice_convertie.texte.splitlines()
+    annee = d.contexte.valeurs["defense_year"]
+    assert f"100 0#$a{annee}" in lignes and f"214 #1$d{annee}" in lignes and not d.notice_convertie.a_completer
     page = html.unescape(client.get(dossier).text)
-    assert "À compléter dans la notice (5)" in page and "À faire dans WinIBW" in page and "Année de diffusion" in page
+    assert "À faire dans WinIBW" in page and f"214 #1$d{annee}" in page and "Année de diffusion" not in page
 
 
 @respx.mock
@@ -163,5 +193,8 @@ def test_studio_onglet_et_banc_d_essai(client, app):
     r = html.unescape(client.post("/admin/regles/conversions/essai",
                                   data={"script": "these-originale-vers-reproduction", "dossier": dossier_id}).text)
     assert "Notice convertie" in r and "455 ##$0229969437" in r and "215 : pagination" in r
+    r = html.unescape(client.post("/admin/regles/conversions/essai",
+                                  data={"script": "these-electronique-vers-reproduction", "dossier": dossier_id}).text)
+    assert "215 ##$a1 volume" in r and "214 #1$d" in r
     r = client.post("/admin/regles/conversions/essai", data={"script": "these-originale-vers-reproduction"})
     assert "choisir un dossier" in html.unescape(r.text)
